@@ -91,7 +91,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
 <body>
 <header>
   <button class="hbtn" id="menuBtn" aria-label="القائمة">☰</button>
-  <div class="grow"><h1 id="ttl">حسابات Lens Aura</h1><div class="sub" id="sub">جملة — بضاعة، فلوس، وتجار</div></div>
+  <div class="grow"><h1 id="ttl">حسابات Lens Aura</h1><div class="sub" id="sub">جملة بالعلبة — بضاعة، فلوس، وتجار</div></div>
   <button class="hbtn" id="backupBtn" aria-label="نسخة احتياطية">⤓</button>
 </header>
 <main id="view"></main>
@@ -132,15 +132,15 @@ function seed(){
          {id:"t2",name:"مثال - بصريات الأمل",phone:"01000000002",ex:1},
          {id:"t3",name:"مثال - تاجر ٣",phone:"01000000003",ex:1}];
   return {version:APP,products:P,traders:T,
-    purchases:[{id:uid(),date:back(16),productId:"p1",kind:"plano",qty:100,unitCost:25,note:"مثال",ex:1},
-               {id:uid(),date:back(16),productId:"p2",kind:"power",qty:50,unitCost:37.5,note:"مثال",ex:1},
-               {id:uid(),date:back(14),productId:"p3",kind:"plano",qty:60,unitCost:25,note:"مثال",ex:1}],
+    purchases:[{id:uid(),date:back(16),productId:"p1",kind:"plano",qty:100,unitCost:50,note:"مثال",ex:1},
+               {id:uid(),date:back(16),productId:"p2",kind:"power",qty:50,unitCost:75,note:"مثال",ex:1},
+               {id:uid(),date:back(14),productId:"p3",kind:"plano",qty:60,unitCost:50,note:"مثال",ex:1}],
     orders:[{id:uid(),no:1001,date:back(8),traderId:"t1",status:"تم",note:"مثال",ex:1,
-             lines:[{productId:"p2",kind:"power",qty:20,price:100},{productId:"p1",kind:"plano",qty:30,price:60}]},
+             lines:[{productId:"p2",kind:"power",qty:20,price:200},{productId:"p1",kind:"plano",qty:30,price:120}]},
             {id:uid(),no:1002,date:back(6),traderId:"t2",status:"تم",note:"مثال",ex:1,
-             lines:[{productId:"p1",kind:"plano",qty:10,price:60}]},
+             lines:[{productId:"p1",kind:"plano",qty:10,price:120}]},
             {id:uid(),no:1003,date:back(5),traderId:"t3",status:"مرفوض",note:"مثال — أوردر اترفض",ex:1,
-             lines:[{productId:"p3",kind:"plano",qty:5,price:60}]}],
+             lines:[{productId:"p3",kind:"plano",qty:5,price:120}]}],
     payments:[{id:uid(),date:back(7),traderId:"t1",amount:2000,method:"كاش",note:"مثال",ex:1},
               {id:uid(),date:back(4),traderId:"t2",amount:600,method:"محفظة",note:"مثال",ex:1}],
     ads:[{id:uid(),date:back(6),channel:"فيسبوك",amount:500,note:"مثال",ex:1},
@@ -201,7 +201,7 @@ function invoiceText(o){
   var L=["فاتورة "+STORE_NAME,"رقم: "+o.no,"التاريخ: "+dmy(o.date),"التاجر: "+(t?t.name:"")];
   (o.lines||[]).forEach(function(l){
     var kind=l.kind==="power"?"باورد":"بلانو";
-    L.push("- "+prodName(l.productId)+" ("+kind+") × "+qn(l.qty)+" × "+money(l.price)+" = "+money(num(l.qty)*num(l.price))+" ج.م");
+    L.push("- "+prodName(l.productId)+" ("+kind+") — "+qn(l.qty)+" علبة × "+money(l.price)+" = "+money(num(l.qty)*num(l.price))+" ج.م");
   });
   L.push("الإجمالي: "+money(orderTotal(o))+" ج.م");
   L.push("شكراً لتعاملكم معانا");
@@ -321,10 +321,10 @@ function viewStock(){
     var st=productStats(p.id);
     return '<div class="row"><div style="min-width:0"><div class="t">'+esc(p.name)+(p.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
       '<div class="s">'+esc(p.brand||"")+'</div>'+
-      '<div style="margin-top:4px"><span class="pill">بلانو: '+qn(st.remP)+' من '+qn(st.pQty)+'</span>'+
-      '<span class="pill">باورد: '+qn(st.remW)+' من '+qn(st.wQty)+'</span>'+
-      (st.avgP?'<span class="pill">تكلفة بلانو '+money(st.avgP)+'</span>':'')+
-      (st.avgW?'<span class="pill">تكلفة باورد '+money(st.avgW)+'</span>':'')+'</div></div>'+
+      '<div style="margin-top:4px"><span class="pill">بلانو: '+qn(st.remP)+' علبة من '+qn(st.pQty)+'</span>'+
+      '<span class="pill">باورد: '+qn(st.remW)+' علبة من '+qn(st.wQty)+'</span>'+
+      (st.avgP?'<span class="pill">تكلفة علبة بلانو '+money(st.avgP)+'</span>':'')+
+      (st.avgW?'<span class="pill">تكلفة علبة باورد '+money(st.avgW)+'</span>':'')+'</div></div>'+
       '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div>'+
       '<button class="iconbtn" data-act="del" data-kind="product" data-id="'+p.id+'">حذف</button></div></div>';
   }).join(""):'<div class="empty">ضيف منتجاتك الأول.</div>';
@@ -378,7 +378,7 @@ function viewBackup(){
 }
 
 /* ---------- render ---------- */
-var TITLES={home:["حسابات Lens Aura","جملة — بضاعة، فلوس، وتجار"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
+var TITLES={home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وتجار"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["التجار","حساب كل تاجر"],stock:["المخزون","الرصيد والتكلفة"],
   purchases:["المشتريات","من المورد"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
@@ -443,14 +443,14 @@ function newPurchaseForm(){
     '<label>التاريخ</label><input type="date" id="pDate" value="'+todayISO()+'">'+
     '<label>المنتج</label><select id="pProd">'+optProducts()+'</select>'+
     '<div class="grid2"><div><label>النوع</label><select id="pKind"><option value="plano">بلانو</option><option value="power">باورد</option></select></div>'+
-    '<div><label>الكمية</label><input id="pQty" type="number" inputmode="decimal" min="0" step="1" value="1"></div></div>'+
-    '<label>سعر التكلفة للوحدة (ج.م)</label><input id="pCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">'+
+    '<div><label>عدد العلب</label><input id="pQty" type="number" inputmode="decimal" min="0" step="1" value="1"></div></div>'+
+    '<label>سعر تكلفة العلبة (ج.م)</label><input id="pCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">'+
     '<div class="totalbar"><span>الإجمالي</span><span id="pTotal">0.00</span></div>'+
     '<div class="actions"><button class="btn" id="pSave">احفظ</button></div>');
   function rec(){ $("#pTotal").textContent=money(num($("#pQty").value)*num($("#pCost").value)); }
   $("#pQty").oninput=rec; $("#pCost").oninput=rec;
   $("#pSave").onclick=function(){
-    var q=num($("#pQty").value); if(q<=0){alert("الكمية لازم تكون أكتر من صفر");return;}
+    var q=num($("#pQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
     S.purchases.push({id:uid(),date:$("#pDate").value||todayISO(),productId:$("#pProd").value,
       kind:$("#pKind").value,qty:q,unitCost:num($("#pCost").value),note:""});
     save();closeSheet();
@@ -510,9 +510,9 @@ function lineHTML(i,l){
     '<select data-f="productId">'+optProducts(l&&l.productId)+'</select>'+
     '<div class="grid2" style="margin-top:7px">'+
       '<div><label>النوع</label><select data-f="kind"><option value="plano"'+(!l||l.kind!=="power"?" selected":"")+'>بلانو</option><option value="power"'+(l&&l.kind==="power"?" selected":"")+'>باورد</option></select></div>'+
-      '<div><label>الكمية</label><input data-f="qty" type="number" inputmode="decimal" min="0" step="1" value="'+(l?l.qty:1)+'"></div>'+
+      '<div><label>عدد العلب</label><input data-f="qty" type="number" inputmode="decimal" min="0" step="1" value="'+(l?l.qty:1)+'"></div>'+
     '</div>'+
-    '<label>سعر الجملة للوحدة (ج.م)</label><input data-f="price" type="number" inputmode="decimal" min="0" step="0.01" value="'+(l&&l.price!=null?l.price:"")+'">'+
+    '<label>سعر العلبة (ج.م)</label><input data-f="price" type="number" inputmode="decimal" min="0" step="0.01" value="'+(l&&l.price!=null?l.price:"")+'">'+
   '</div>';
 }
 function newOrderForm(){
