@@ -1392,20 +1392,32 @@ function padMarkup(){
 }
 function renderDots(){var d=$("#lockDots");if(d)d.innerHTML=[0,1,2,3,4,5].map(function(i){return '<span'+(i<pinBuf.length?' class="on"':'')+'></span>';}).join("");}
 function vaultMsg(t){var m=$("#lockMsg");if(m)m.textContent=t;}
-function showVault(mode,msg){
+function showVault(mode,msg,opts){
   vaultMode=mode; pinBuf=""; $("#vault").classList.remove("hidden");
   var v=$("#vault");
+  if(mode==="unlock"&&ENC&&ENC.face&&!(opts&&opts.keypad)){
+    v.innerHTML='<div class="lockbox" style="max-width:320px"><h2>حسابات Lens Aura</h2>'+
+      '<div class="msg" id="faceMsg" style="color:#fff">افتح بـ Face ID</div>'+
+      '<div style="margin:22px 0 6px"><button class="btn gold" id="faceBtn">افتح بـ Face ID</button></div>'+
+      '<div class="hint" style="color:#C9CFDB;margin-top:14px">لو الوش مش راضي يفتح، استخدم الكود.</div>'+
+      '<button class="link" id="useCode">استخدم الكود بدل الوجه</button>'+
+      '</div>';
+    $("#faceBtn").onclick=function(){faceUnlock(false);};
+    $("#useCode").onclick=function(){showVault("unlock","اكتب الـ PIN",{keypad:true});};
+    setTimeout(function(){ if(vaultMode==="unlock"&&!document.getElementById("lockPad")) faceUnlock(true); },300);
+    return;
+  }
   if(mode==="setup"||mode==="unlock"||mode==="newpin"){
     var title=mode==="setup"?"اعمل PIN من 6 أرقام":(mode==="newpin"?"PIN جديد من 6 أرقام":"اكتب الـ PIN");
     v.innerHTML='<div class="lockbox" id="lockBox"><h2>حسابات Lens Aura</h2><div class="msg" id="lockMsg">'+(msg||title)+'</div>'+
       padMarkup()+
       (mode==="setup"?'<div class="hint" style="color:#C9CFDB;margin-top:12px">البيانات بتتشفّر بالكامل. لو نسيت الـ PIN وكود الاسترجاع، مفيش استرجاع خالص.</div>':'')+
-      (mode==="unlock"&&ENC&&ENC.face?'<button class="btn gold" id="faceBtn" style="margin-top:12px">افتح بـ Face ID</button>':'')+
       (mode==="unlock"?'<button class="link" id="forgotBtn">نسيت الـ PIN؟</button>':'')+
+      (mode==="unlock"&&ENC&&ENC.face?'<button class="link" id="backToFace">ارجع لـ Face ID</button>':'')+
       '</div>';
     bindPad();
-    if(mode==="unlock"&&$("#faceBtn")){$("#faceBtn").onclick=function(){faceUnlock(false);};setTimeout(function(){faceUnlock(true);},400);}
     if(mode==="unlock"&&$("#forgotBtn"))$("#forgotBtn").onclick=function(){showVault("recovery","اكتب كود الاسترجاع");};
+    if(mode==="unlock"&&$("#backToFace"))$("#backToFace").onclick=function(){showVault("unlock");};
   } else if(mode==="code"){
     v.innerHTML='<div class="lockbox" style="max-width:360px"><h2>كود الاسترجاع</h2>'+
       '<div class="msg" style="color:#fff">ده الكود اللي هيفتح بياناتك لو نسيت الـ PIN. احفظه في iCloud أو مدير باسوردات — هيتعرض مرة واحدة بس.</div>'+
@@ -1477,7 +1489,7 @@ function lockApp(){
   if(!DATAKEY)return;
   DATAKEY=null; S=null; closeSheet();
   $("#view").innerHTML="";
-  showVault("unlock","اكتب الـ PIN");
+  showVault("unlock");
 }
 function checkIdle(){ if(!vaultMode && DATAKEY && Date.now()-idleAt>IDLE_MS) lockApp(); }
 function initVault(){
@@ -1836,13 +1848,14 @@ async function faceUnlock(silent){
     return true;
   }catch(e){
     var nm2=(e&&e.name)||"";
-    if(!silent){
-      var m2;
-      if(nm2==="NotAllowedError")m2="Face ID اتلغى أو مش متاح دلوقتي — اكتب الـ PIN.";
-      else if(nm2==="SecurityError"&&isStandalone())m2="مش قادر أستخدم Face ID من الأيقونة. افتح اللينك في Safari مرة، أو اكتب الـ PIN.";
-      else m2="Face ID مفتحش — اكتب الـ PIN.";
-      alert(m2);
-    }
+    var fm=document.getElementById("faceMsg");
+    var m2;
+    if(nm2==="NotAllowedError")m2="اتلغى — دوس تاني على Face ID أو استخدم الكود تحت.";
+    else if(nm2==="SecurityError"&&isStandalone())m2="مش قادر أستخدم Face ID من الأيقونة — استخدم الكود تحت، أو افتح اللينك في Safari.";
+    else if(nm2==="NotAllowedError"&&isStandalone())m2="اتلغى — استخدم الكود تحت.";
+    else m2="الوش مفتحش — جرّب تاني أو استخدم الكود تحت.";
+    if(fm){fm.textContent=m2;}
+    else if(!silent){alert(m2);}
     return false;
   }
 }
