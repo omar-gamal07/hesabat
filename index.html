@@ -460,7 +460,7 @@ function viewReports(){
 }
 
 function viewHome(){
-  var t=totals(), h="";
+  var t=totals(), h=syncBanner();
   var ds=daysSince(S.lastBackup);
   var lastTxt=S.lastBackup?("آخر نسخة احتياطية: "+dmy(S.lastBackup)+" (من "+ds+" يوم)"):"لسه معملتش نسخة احتياطية";
   if(backupOverdue()&&!promptDismissed){
@@ -1349,6 +1349,7 @@ function save(){
     ENC.data=await encStr(DATAKEY,snap);
     localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
   }).catch(function(e){alert("مش قادر أحفظ على الجهاز: "+(e&&e.message||e));});
+  scheduleSync();
   render();
   return saveChain;
 }
@@ -1409,10 +1410,12 @@ function showVault(mode,msg,opts){
     v.innerHTML='<div class="lockbox" id="lockBox"><h2>حسابات Lens Aura</h2><div class="msg" id="lockMsg">'+(msg||title)+'</div>'+
       padMarkup()+
       (mode==="setup"?'<div class="hint" style="color:#C9CFDB;margin-top:12px">البيانات بتتشفّر بالكامل. لو نسيت الـ PIN وكود الاسترجاع، مفيش استرجاع خالص.</div>':'')+
+      (mode==="setup"?'<button class="link" id="joinBtn" style="color:#C9CFDB;margin-top:12px">عندك كود مزامنة من جهاز تاني؟ ابدأ بيه</button>':'')+
       (mode==="unlock"?'<button class="link" id="forgotBtn">نسيت الـ PIN؟</button>':'')+
       (mode==="unlock"&&ENC&&ENC.face?'<button class="link" id="backToFace">ارجع لـ Face ID</button>':'')+
       '</div>';
     bindPad();
+    if(mode==="setup"&&$("#joinBtn"))$("#joinBtn").onclick=function(){showVault("join");};
     if(mode==="unlock"&&$("#forgotBtn"))$("#forgotBtn").onclick=function(){showVault("recovery","اكتب كود الاسترجاع");};
     if(mode==="unlock"&&$("#backToFace"))$("#backToFace").onclick=function(){showVault("unlock");};
   } else if(mode==="code"){
@@ -1442,6 +1445,20 @@ function showVault(mode,msg,opts){
         showVault("newpin","تمام — اعمل PIN جديد");
       }catch(e){alert("الكود غلط");}
     };
+  } else if(mode==="join"){
+    v.innerHTML='<div class="lockbox" style="max-width:380px;text-align:right"><h2 style="text-align:center">المزامنة</h2>'+
+      '<div class="msg" style="color:#fff;text-align:center">'+(msg||"الصق التوكن واكتب كود المزامنة")+'</div>'+
+      '<label style="color:#C9CFDB;font-size:12.5px">توكن جيتهاب</label>'+
+      '<input id="jnTok" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">'+
+      '<label style="color:#C9CFDB;font-size:12.5px">كود المزامنة</label>'+
+      '<input id="jnCode" placeholder="AURA-XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" style="text-align:center;letter-spacing:1px;font-family:ui-monospace,monospace">'+
+      '<label style="color:#C9CFDB;font-size:12.5px">اسم الريبو</label>'+
+      '<input id="jnRepo" value="hesabat-sync">'+
+      '<div class="actions"><button class="btn gold" id="jnGo">ابدأ</button></div>'+
+      '<div class="hint" style="color:#C9CFDB">التوكن بيتحفظ جوّه الخزنة المشفرة على الجهاز ده بس، ومش بيتزامن. البيانات اللي هتنزل بتتقرأ بالكود ده — بعد كده تعمل PIN للجهاز ده.</div>'+
+      '<button class="link" id="jnBack" style="color:#C9CFDB">رجوع</button></div>';
+    $("#jnGo").onclick=syncJoinGo;
+    $("#jnBack").onclick=function(){showVault("setup");};
   }
 }
 function bindPad(){
@@ -1481,6 +1498,7 @@ async function submitPin(){
 function enterApp(){
   $("#vault").classList.add("hidden"); vaultMode=null; idleAt=Date.now();
   render(); maybePromptBackup();
+  afterUnlockSync();
 }
 function lockApp(){
   if(!DATAKEY)return;
@@ -1641,8 +1659,9 @@ function openMenu(){
     '<button class="menuItem" data-goto="ads"><span>الإعلانات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="expenses"><span>المصاريف (شحن وغيره)</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="backup"><span>نسخة احتياطية</span><span>›</span></button>'+
+    '<button class="menuItem" data-act="sync"><span>المزامنة بين الجهازين</span><span>'+syncStatusShort()+'</span></button>'+
     '<button class="menuItem" data-act="faceSettings"><span>Face ID '+(ENC&&ENC.face?"(مفعّل)":"")+'</span><span>›</span></button>'+
-    '<div class="hint">البيانات على الجهاز ده بس. خد نسخة كل أسبوع واحفظها في iCloud.</div>');
+    '<div class="hint">'+(SYNC.on?('آخر تحديث: '+syncWhen(SYNC.lastSync)+' — البيانات مشفرة على الجهاز، ومترفوعة مشفرة على جيتهاب.'):'البيانات على الجهاز ده بس. فعّل المزامنة عشان تفتح نفس الحساب على اللابتوب.')+'</div>');
 }
 
 /* ---------- events ---------- */
@@ -1681,6 +1700,18 @@ document.addEventListener("click",function(e){
   else if(act==="export")exportData();
   else if(act==="backupNow")exportData(function(){closeSheet();render();alert("تم حفظ نسخة احتياطية ✓");});
   else if(act==="backupLater"){promptDismissed=true;closeSheet();render();}
+  else if(act==="sync")syncSheet();
+  else if(act==="syncStart")syncStart();
+  else if(act==="syncJoinNow")syncJoinNow();
+  else if(act==="syncNowBtn")syncNowTap();
+  else if(act==="syncShowCode")syncCodeSheet(SYNC.code,{});
+  else if(act==="syncRotateBtn")syncRotateTap();
+  else if(act==="syncOffBtn")syncOffTap();
+  else if(act==="syncConflict")syncConflictSheet();
+  else if(act==="syncTakeMine"){syncNow("push").then(function(){closeSheet();render();alert("اترفعت نسخة الجهاز ده ✓");});}
+  else if(act==="syncTakeTheirs"){exportData(function(){syncNow("pull").then(function(){closeSheet();render();alert("اتنزّلت نسخة الجهاز التاني ✓");});});}
+  else if(act==="syncDownloadTheirs")syncDownloadTheirs();
+  else if(act==="syncFix"){if(SYNC.err==="CODE_WRONG"||SYNC.err==="OperationError")syncAdoptSheet();else syncSheet();}
   else if(act==="faceSettings")faceSettings();
   else if(act==="lockSettings")lockSettings();
   else if(act==="importBtn"){var f=$("#impFile");if(f)f.click();}
@@ -1875,7 +1906,482 @@ function faceSettings(){
   if($("#copyUrl2"))$("#copyUrl2").onclick=copyAppLink;
 }
 
+/* ---------- sync: encrypted blob in a private GitHub repo ---------- */
+var SYNC_PATH="vault.json", SYNC_ITERS=400000;
+var SYNC={on:false,code:"",salt:"",token:"",owner:"",repo:"",deviceId:"",name:"",sha:"",rev:0,
+  baseUpdatedAt:"",baseHash:"",lastSync:"",busy:false,err:"",conflict:null,timer:null};
+
+function hhmm(iso){try{var d=new Date(iso);return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);}catch(e){return "";}}
+function localISO(iso){var d=new Date(iso);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString();}
+function syncWhen(iso){
+  if(!iso)return "لسه";
+  var diff=Date.now()-new Date(iso).getTime();
+  if(diff<60000)return "دلوقتي ("+hhmm(iso)+")";
+  if(diff<3600000)return "من "+Math.round(diff/60000)+" دقيقة ("+hhmm(iso)+")";
+  var day=localISO(iso).slice(0,10);
+  if(day===todayISO())return "النهارده "+hhmm(iso);
+  return dmy(day)+" "+hhmm(iso);
+}
+function syncCodeShape(raw){return cleanCode(raw).replace(/(.{4})(?=.)/g,"$1-");}
+function makeSyncCode(){
+  var a=new Uint8Array(20);crypto.getRandomValues(a);var out="";
+  for(var i=0;i<a.length;i++)out+=RC_ALPHABET[a[i]%RC_ALPHABET.length];
+  return "AURA-"+syncCodeShape(out);
+}
+function syncDeviceName(){
+  var ua=(navigator&&navigator.userAgent)||"";
+  if(/iPhone|iPad|iPod|Android/i.test(ua))return "الموبايل";
+  if(/Macintosh|Windows|Linux/i.test(ua))return "اللابتوب";
+  return "الجهاز ده";
+}
+function syncStatusShort(){
+  if(!SYNC.on)return "مش متظبطة";
+  if(SYNC.conflict)return "في اختلاف";
+  if(SYNC.err)return "مشكلة";
+  if(SYNC.lastSync)return hhmm(SYNC.lastSync);
+  return "لسه";
+}
+async function sha256hex(txt){
+  var h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt)),b=new Uint8Array(h),s="";
+  for(var i=0;i<b.length;i++)s+=("0"+b[i].toString(16)).slice(-2);
+  return s;
+}
+async function syncKek(code,saltB64){return deriveKek(cleanCode(code),saltB64,SYNC_ITERS);}
+
+async function syncLoadLocal(){
+  SYNC.on=false;
+  if(!ENC||!ENC.sync||!DATAKEY)return;
+  try{
+    var o=JSON.parse(await decStr(DATAKEY,ENC.sync))||{};
+    ["code","salt","token","owner","repo","deviceId","name","sha","rev","baseUpdatedAt","baseHash","lastSync"].forEach(function(k){
+      if(o[k]!==undefined&&o[k]!==null)SYNC[k]=o[k];
+    });
+    SYNC.on=!!(SYNC.code&&SYNC.token&&SYNC.owner&&SYNC.repo);
+  }catch(e){SYNC.on=false;}
+}
+async function syncSaveLocal(){
+  if(!DATAKEY||!ENC)return;
+  var o={code:SYNC.code,salt:SYNC.salt,token:SYNC.token,owner:SYNC.owner,repo:SYNC.repo,deviceId:SYNC.deviceId,
+    name:SYNC.name,sha:SYNC.sha,rev:SYNC.rev,baseUpdatedAt:SYNC.baseUpdatedAt,baseHash:SYNC.baseHash,lastSync:SYNC.lastSync};
+  ENC.sync=await encStr(DATAKEY,JSON.stringify(o));
+  localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
+}
+
+function ghHeaders(tok){
+  return {"Accept":"application/vnd.github+json","Authorization":"Bearer "+(tok||SYNC.token),
+    "X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"};
+}
+function ghContentsUrl(owner,repo){return "https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repo)+"/contents/"+SYNC_PATH;}
+async function ghWhoAmI(tok){
+  var r=await fetch("https://api.github.com/user",{headers:ghHeaders(tok),cache:"no-store"});
+  if(r.status===401)throw new Error("TOKEN_BAD");
+  if(!r.ok)throw new Error("GITHUB"+r.status);
+  var j=await r.json();
+  return j.login;
+}
+async function ghRepoInfo(tok,owner,repo){
+  var r=await fetch("https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repo),{headers:ghHeaders(tok),cache:"no-store"});
+  if(r.status===404)throw new Error("NO_REPO");
+  if(r.status===401)throw new Error("TOKEN_BAD");
+  if(!r.ok)throw new Error("GITHUB"+r.status);
+  var j=await r.json();
+  return {isPrivate:!!j.private,push:!!(j.permissions&&j.permissions.push),defaultBranch:j.default_branch||"main"};
+}
+async function ghGetBlob(owner,repo){
+  var r=await fetch(ghContentsUrl(owner,repo)+"?t="+Date.now(),{headers:ghHeaders(),cache:"no-store"});
+  if(r.status===404)return {missing:true};
+  if(r.status===401)throw new Error("TOKEN_BAD");
+  if(r.status===403)throw new Error("GITHUB403");
+  if(!r.ok)throw new Error("GITHUB"+r.status);
+  var j=await r.json();
+  var txt=new TextDecoder().decode(unb64(String(j.content||"").replace(/\s+/g,"")));
+  return {sha:j.sha,blob:JSON.parse(txt)};
+}
+async function ghPutBlob(owner,repo,obj,sha){
+  var body={message:"vault "+(obj.meta?obj.meta.updatedAt:"update"),
+    content:b64(new TextEncoder().encode(JSON.stringify(obj)))};
+  if(sha)body.sha=sha;
+  var r=await fetch(ghContentsUrl(owner,repo),{method:"PUT",headers:ghHeaders(),body:JSON.stringify(body)});
+  if(r.status===409||r.status===422)throw new Error("CONFLICT409");
+  if(r.status===401)throw new Error("TOKEN_BAD");
+  if(r.status===403)throw new Error("GITHUB403");
+  if(!r.ok)throw new Error("GITHUB"+r.status);
+  var j=await r.json();
+  return (j.content&&j.content.sha)||"";
+}
+async function buildBlob(){
+  var raw=new Uint8Array(await crypto.subtle.exportKey("raw",DATAKEY));
+  var kek=await syncKek(SYNC.code,SYNC.salt);
+  var w=await wrapRaw(kek,raw);
+  var data=await encStr(DATAKEY,JSON.stringify(S));
+  return {app:"lens-aura-sync",v:1,
+    kdf:{alg:"PBKDF2-SHA256",iters:SYNC_ITERS,salt:SYNC.salt},
+    wrap:{iv:w.iv,ct:w.ct},data:data,
+    meta:{rev:(Number(SYNC.rev)||0)+1,updatedAt:new Date().toISOString(),deviceId:SYNC.deviceId}};
+}
+async function openBlob(blob,code){
+  if(!blob||!blob.wrap||!blob.data||!blob.kdf||!blob.kdf.salt)throw new Error("BAD_BLOB");
+  var kek=await syncKek(code||SYNC.code,blob.kdf.salt);
+  var raw;
+  try{raw=await unwrapRaw(kek,blob.wrap);}catch(e){throw new Error("CODE_WRONG");}
+  var dk=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+  var pt;
+  try{pt=await decStr(dk,blob.data);}catch(e){throw new Error("CODE_WRONG");}
+  return {dk:dk,raw:b64(raw),data:normState(JSON.parse(pt))};
+}
+async function myDataKeyB64(){return b64(new Uint8Array(await crypto.subtle.exportKey("raw",DATAKEY)));}
+
+function syncErrText(code){
+  if(code==="TOKEN_BAD")return "التوكن مرفوض — يا اتلغى يا مش من الحساب ده.";
+  if(code==="NO_REPO")return "مش لاقي ريبو hesabat-sync على الحساب ده.";
+  if(code==="NO_BLOB")return "الريبو موجود بس فيه مفيش ملف مزامنة لسه.";
+  if(code==="GITHUB403")return "جيتهاب رفض الطلب — اتأكد إن التوكن فيه Contents read and write على الريبو ده.";
+  if(code==="CONFLICT409")return "في تعديل دخل على السيرفر في نفس اللحظة — جرّب تاني.";
+  if(code==="CODE_WRONG"||code==="OperationError")return "كود المزامنة مش بيفتح الملف اللي على السيرفر — غالبًا الكود اتغير من الجهاز التاني.";
+  if(code==="BAD_BLOB")return "الملف اللي في الريبو مش ملف مزامنة من التطبيق.";
+  if(code==="NO_TOKEN")return "اكتب التوكن الأول.";
+  if(code==="CODE_SHORT")return "كود المزامنة ناقص.";
+  if(code&&code.indexOf("GITHUB")===0)return "جيتهاب رد بـ "+code.replace("GITHUB","")+".";
+  return "المزامنة وقفت: "+(code||"مش عارف السبب");
+}
+
+async function syncNow(mode){
+  if(!DATAKEY||!S)return {status:"locked"};
+  if(!SYNC.on)return {status:"off"};
+  if(SYNC.busy)return {status:"busy"};
+  if(typeof navigator!=="undefined"&&navigator.onLine===false)return {status:"offline"};
+  SYNC.busy=true;
+  var res={status:"same"};
+  try{
+    var localHash=await sha256hex(JSON.stringify(S));
+    var localChanged=localHash!==SYNC.baseHash;
+    var got=await ghGetBlob(SYNC.owner,SYNC.repo);
+    if(got.missing){
+      var nb=await buildBlob();
+      SYNC.sha=await ghPutBlob(SYNC.owner,SYNC.repo,nb,null);
+      SYNC.rev=nb.meta.rev;SYNC.baseUpdatedAt=nb.meta.updatedAt;SYNC.baseHash=localHash;
+      SYNC.lastSync=nb.meta.updatedAt;SYNC.err="";SYNC.conflict=null;
+      await syncSaveLocal();
+      res={status:"pushed",created:true};
+    } else {
+      var remote=got.blob, rmeta=remote.meta||{};
+      var remoteChanged=!!rmeta.updatedAt&&rmeta.updatedAt!==SYNC.baseUpdatedAt;
+      if(!remoteChanged&&!localChanged){
+        SYNC.sha=got.sha;SYNC.lastSync=new Date().toISOString();SYNC.err="";SYNC.conflict=null;
+        await syncSaveLocal();res={status:"same"};
+      } else if(localChanged&&remoteChanged&&mode!=="push"&&mode!=="pull"){
+        SYNC.conflict={remoteUpdatedAt:rmeta.updatedAt||"",remoteDevice:rmeta.deviceId||"",sha:got.sha};
+        SYNC.err="";res={status:"conflict"};
+      } else if(localChanged&&(mode==="push"||!remoteChanged)){
+        var nb2=await buildBlob();
+        SYNC.sha=await ghPutBlob(SYNC.owner,SYNC.repo,nb2,got.sha);
+        SYNC.rev=nb2.meta.rev;SYNC.baseUpdatedAt=nb2.meta.updatedAt;SYNC.baseHash=localHash;
+        SYNC.lastSync=nb2.meta.updatedAt;SYNC.err="";SYNC.conflict=null;
+        await syncSaveLocal();res={status:"pushed"};
+      } else {
+        var opened=await openBlob(remote);
+        if(opened.raw!==(await myDataKeyB64())){
+          SYNC.conflict={keys:true,remoteUpdatedAt:rmeta.updatedAt||""};
+          res={status:"conflict",reason:"keys"};
+        } else {
+          S=opened.data;
+          await persist();
+          SYNC.sha=got.sha;SYNC.rev=rmeta.rev||0;SYNC.baseUpdatedAt=rmeta.updatedAt||"";
+          SYNC.baseHash=await sha256hex(JSON.stringify(S));
+          SYNC.lastSync=new Date().toISOString();SYNC.err="";SYNC.conflict=null;
+          await syncSaveLocal();
+          render();
+          res={status:"pulled"};
+        }
+      }
+    }
+  }catch(e){
+    var code=(e&&e.message)||"ERR";
+    if((e&&e.name)==="OperationError")code="CODE_WRONG";
+    SYNC.err=code;
+    res={status:"error",code:code};
+  }
+  SYNC.busy=false;
+  return res;
+}
+function scheduleSync(delay){
+  if(!SYNC.on||!DATAKEY)return;
+  if(SYNC.timer)clearTimeout(SYNC.timer);
+  SYNC.timer=setTimeout(function(){SYNC.timer=null;syncNow();},delay==null?2500:delay);
+}
+async function syncConfigure(o){
+  SYNC.code=cleanCode(o.code);SYNC.salt=o.salt;SYNC.token=o.token;SYNC.owner=o.owner;SYNC.repo=o.repo;
+  SYNC.deviceId=o.deviceId||(uid()+uid());SYNC.name=o.name||syncDeviceName();
+  SYNC.sha=o.sha||"";SYNC.rev=o.rev||0;SYNC.baseUpdatedAt=o.baseUpdatedAt||"";
+  SYNC.baseHash=o.baseHash||"";
+  SYNC.on=true;SYNC.err="";SYNC.conflict=null;
+  await syncSaveLocal();
+}
+async function syncJoinFetch(token,repoName,code){
+  var tok=String(token||"").trim(), repo=String(repoName||"").trim()||"hesabat-sync";
+  if(!tok)throw new Error("NO_TOKEN");
+  if(cleanCode(code).length<20)throw new Error("CODE_SHORT");
+  SYNC.token=tok;SYNC.repo=repo;
+  SYNC.owner=await ghWhoAmI(tok);
+  var got=await ghGetBlob(SYNC.owner,repo);
+  if(got.missing)throw new Error("NO_BLOB");
+  var opened=await openBlob(got.blob,code);
+  DATAKEY=opened.dk;S=opened.data;
+  if(S.traders)S.traders.forEach(function(t){if(t.phone)t.phone=normPhone(t.phone);});
+  return {sha:got.sha,salt:got.blob.kdf.salt,owner:SYNC.owner,repo:repo,token:tok,
+    code:cleanCode(code),baseUpdatedAt:got.blob.meta&&got.blob.meta.updatedAt||"",rev:got.blob.meta&&got.blob.meta.rev||0};
+}
+async function syncRotate(){
+  var first=await syncNow();
+  if(first.status==="conflict")throw new Error("FIRST_CONFLICT");
+  var oldCode=SYNC.code, oldSalt=SYNC.salt, code=makeSyncCode(), salt=randB64(16);
+  SYNC.code=code;SYNC.salt=salt;
+  try{
+    var got=await ghGetBlob(SYNC.owner,SYNC.repo);
+    var blob=await buildBlob();
+    SYNC.sha=await ghPutBlob(SYNC.owner,SYNC.repo,blob,got.missing?null:got.sha);
+    SYNC.rev=blob.meta.rev;SYNC.baseUpdatedAt=blob.meta.updatedAt;
+    SYNC.baseHash=await sha256hex(JSON.stringify(S));SYNC.lastSync=blob.meta.updatedAt;
+    SYNC.err="";SYNC.conflict=null;
+    await syncSaveLocal();
+    return code;
+  }catch(e){SYNC.code=oldCode;SYNC.salt=oldSalt;throw e;}
+}
+async function syncAdoptCode(newCode){
+  var got=await ghGetBlob(SYNC.owner,SYNC.repo);
+  if(got.missing)throw new Error("NO_BLOB");
+  var opened=await openBlob(got.blob,newCode);
+  if(opened.raw!==(await myDataKeyB64()))throw new Error("CODE_WRONG");
+  SYNC.code=cleanCode(newCode);SYNC.salt=got.blob.kdf.salt;SYNC.sha=got.sha;
+  SYNC.baseUpdatedAt=(got.blob.meta&&got.blob.meta.updatedAt)||"";SYNC.rev=(got.blob.meta&&got.blob.meta.rev)||0;
+  SYNC.err="";SYNC.conflict=null;
+  await syncSaveLocal();
+}
+async function syncDisconnect(){
+  if(ENC)delete ENC.sync;
+  SYNC.on=false;SYNC.code="";SYNC.token="";SYNC.salt="";SYNC.sha="";SYNC.baseUpdatedAt="";SYNC.baseHash="";
+  SYNC.lastSync="";SYNC.conflict=null;SYNC.err="";SYNC.rev=0;
+  if(SYNC.timer){clearTimeout(SYNC.timer);SYNC.timer=null;}
+  if(ENC)localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
+}
+/* ---------- sync UI ---------- */
+var pendingSyncJoin=null;
+async function setLocalPin(pin){
+  var raw=new Uint8Array(await crypto.subtle.exportKey("raw",DATAKEY));
+  var salt=randB64(16),kek=await deriveKek(pin,salt),w=await wrapRaw(kek,raw);
+  var code=makeRecovery(),rsalt=randB64(16),rkek=await deriveKek(cleanCode(code),rsalt),rw=await wrapRaw(rkek,raw);
+  ENC={v:2,kdf:{iters:KDF_ITERS},pin:{salt:salt,iv:w.iv,ct:w.ct},rec:{salt:rsalt,iv:rw.iv,ct:rw.ct},data:null,createdAt:todayISO()};
+  await persist();
+  return code;
+}
+function localChangeSummary(){
+  return S.traders.length+" تاجر · "+S.orders.length+" أوردر · "+S.payments.length+" دفعة · "+S.purchases.length+" مشترى";
+}
+function syncBanner(){
+  if(!SYNC.on||(!SYNC.conflict&&!SYNC.err))return "";
+  if(SYNC.conflict)return '<div class="banner"><div><b>الجهازين فيهم تعديلات مختلفة</b><br>مش هكتب نسخة فوق التانية لوحدي.</div><button data-act="syncConflict">شوف</button></div>';
+  return '<div class="banner"><div><b>المزامنة مش شغالة</b><br>'+esc(syncErrText(SYNC.err))+'</div><button data-act="syncFix">ظبّطها</button></div>';
+}
+function syncSheet(){
+  if(!SYNC.on){
+    openSheet('<h3>المزامنة بين الجهازين<button data-close="1">×</button></h3>'+
+      '<div class="hint" style="margin-top:0">التليفون واللابتوب يبقوا نفس الحساب. البيانات بتتشفر على الجهاز الأول، وبعدين بتترفع مشفرة على ريبو خاص على جيتهاب — جيتهاب نفسه مش شايف أسماء ولا مبالغ.</div>'+
+      '<button class="menuItem" data-act="syncStart"><span>فعّل المزامنة على الجهاز ده</span><span>›</span></button>'+
+      '<button class="menuItem" data-act="syncJoinNow"><span>عندي كود مزامنة من جهاز تاني</span><span>›</span></button>'+
+      '<div class="hint">كود المزامنة الطويل هو اللي بيفتح الملف. الـ PIN بيفضل على الجهاز ده بس.</div>');
+    return;
+  }
+  var st="";
+  if(SYNC.conflict)st='<div class="hint" style="color:#C0392B;font-weight:700;margin-top:0">في اختلاف بين الجهازين — مش هكتب فوق حاجة</div>';
+  else if(SYNC.err)st='<div class="hint" style="color:#C0392B;margin-top:0">'+esc(syncErrText(SYNC.err))+'</div>';
+  openSheet('<h3>المزامنة بين الجهازين<button data-close="1">×</button></h3>'+st+
+    '<div class="line"><span class="lbl">آخر تحديث</span><span class="val">'+esc(syncWhen(SYNC.lastSync))+'</span></div>'+
+    '<div class="line"><span class="lbl">الريبو</span><span class="val">'+esc(SYNC.owner+"/"+SYNC.repo)+'</span></div>'+
+    '<div class="line"><span class="lbl">الجهاز ده</span><span class="val">'+esc(SYNC.name)+'</span></div>'+
+    (SYNC.conflict?'<div class="actions"><button class="btn gold" data-act="syncConflict">شوف الاختلاف وحلّه</button></div>':'')+
+    '<div class="actions"><button class="btn" data-act="syncNowBtn">زامن دلوقتي</button></div>'+
+    '<button class="menuItem" data-act="syncShowCode"><span>كود المزامنة</span><span>›</span></button>'+
+    '<button class="menuItem" data-act="syncRotateBtn"><span>غيّر كود المزامنة</span><span>›</span></button>'+
+    '<button class="menuItem" data-act="syncOffBtn"><span>افصل الجهاز ده</span><span>›</span></button>'+
+    '<div class="hint">الفصل بيمسح التوكن من الجهاز ده بس والبيانات بتفضل. لو التليفون ضاع، امسح التوكن بتاعه من جيتهاب وسيب التاني شغال.</div>');
+}
+async function syncNowTap(){
+  var b=document.querySelector('[data-act="syncNowBtn"]');
+  if(b){b.textContent="بزامن…";b.disabled=true;}
+  var r=await syncNow();
+  if(r.status==="pushed")alert("اترفعت ✓ — آخر تحديث "+syncWhen(SYNC.lastSync));
+  else if(r.status==="pulled")alert("اتنزّلت آخر نسخة من الجهاز التاني ✓");
+  else if(r.status==="same")alert("كله متزامن ✓");
+  else if(r.status==="conflict"){syncConflictSheet();return;}
+  else if(r.status==="offline")alert("مفيش نت دلوقتي — البيانات محفوظة على الجهاز وهتترفع أول ما النت يرجع.");
+  else if(r.code==="CODE_WRONG"||r.code==="OperationError"){syncAdoptSheet();return;}
+  else alert(syncErrText(r.code||SYNC.err));
+  syncSheet();
+}
+function syncCodeSheet(code,opts){
+  opts=opts||{};
+  var shown=syncCodeShape(code);
+  openSheet('<h3>'+(opts.title||"كود المزامنة")+'<button data-close="1">×</button></h3>'+
+    '<div class="hint" style="margin-top:0">'+(opts.hint||"الكود ده بيفتح الملف المشفر. لو حد معاه الكود والتوكن، يقدر يقرأ البيانات — فخليه عندك بس.")+'</div>'+
+    '<div style="background:#F3F1EA;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:15px;letter-spacing:1px;word-break:break-all;text-align:center;font-family:ui-monospace,monospace" id="scText">'+esc(shown)+'</div>'+
+    '<div class="actions"><button class="btn gold" id="scCopy">انسخ الكود</button><button class="btn ghost" id="scShare">شارك/احفظ</button></div>'+
+    (opts.next?'<div class="actions"><button class="btn" id="scNext">حفظته — كمّل</button></div>':''));
+  $("#scCopy").onclick=function(){
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(shown).then(function(){alert("اتنسخ ✓");},function(){alert(shown);});
+    else alert(shown);
+  };
+  $("#scShare").onclick=function(){
+    if(navigator.share)navigator.share({title:"كود مزامنة حسابات Lens Aura",text:shown}).catch(function(){});
+    else alert(shown);
+  };
+  if(opts.next&&$("#scNext"))$("#scNext").onclick=function(){opts.next(shown);};
+}
+function syncStart(){
+  var code=makeSyncCode(),salt=randB64(16);
+  syncCodeSheet(code,{title:"كود المزامنة",hint:"ده الكود اللي هتكتبه على الجهاز التاني مرة واحدة. هو اللي بيفتح الملف المشفر — من غيره مفيش حد يقرأ حاجة، ولا جيتهاب نفسه.",
+    next:function(){syncTokenSheet(code,salt);}});
+}
+function syncTokenSheet(code,salt){
+  openSheet('<h3>توكن جيتهاب<button data-close="1">×</button></h3>'+
+    '<div class="hint" style="margin-top:0">التوكن بيدّي التطبيق صلاحية يكتب على ريبو hesabat-sync بس. بيتحفظ جوّه الخزنة المشفرة على الجهاز ده، ومش بيتزامن مع الجهاز التاني.</div>'+
+    '<label>التوكن</label><input id="syTok" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">'+
+    '<label>اسم الريبو</label><input id="syRepo" value="hesabat-sync">'+
+    '<label>اسم الجهاز ده</label><input id="syName" value="'+esc(syncDeviceName())+'">'+
+    '<div class="actions"><button class="btn gold" id="syGo">وصّل المزامنة</button></div>'+
+    '<div class="hint">لو التوكن مش شغال، الرسالة هتقول السبب.</div>');
+  $("#syGo").onclick=async function(){
+    var tok=$("#syTok").value.trim(),repo=$("#syRepo").value.trim()||"hesabat-sync",nm=$("#syName").value.trim()||syncDeviceName();
+    if(!tok){alert("الصق التوكن");return;}
+    var btn=$("#syGo");btn.disabled=true;btn.textContent="بجرّب…";
+    try{
+      var owner=await ghWhoAmI(tok);
+      var info=await ghRepoInfo(tok,owner,repo);
+      if(!info.push)throw new Error("GITHUB403");
+      await syncConfigure({code:code,salt:salt,token:tok,owner:owner,repo:repo,name:nm});
+      var r=await syncNow();
+      if(r.status==="conflict"){closeSheet();syncConflictSheet();return;}
+      if(r.status!=="pushed"&&r.status!=="same")throw new Error(r.code||"ERR");
+      closeSheet();
+      alert("المزامنة اتظبطت ✓ — افتح الجهاز التاني واكتب كود المزامنة.");
+    }catch(e){
+      btn.disabled=false;btn.textContent="وصّل المزامنة";
+      var m=(e&&e.message)||"ERR";
+      if(m==="NO_REPO")alert("مفيش ريبو اسمه «"+repo+"» على الحساب ده. اعمله Private على جيتهاب الأول.");
+      else if(m==="TOKEN_BAD")alert("التوكن مرفوض — اتأكد إنه من نفس الحساب ومش منتهي.");
+      else alert(syncErrText(m));
+    }
+  };
+}
+function syncJoinNow(){
+  if(S&&(S.products.length||S.traders.length||S.orders.length||S.purchases.length||S.payments.length)){
+    alert("الجهاز ده فيه بيانات بالفعل. المزامنة بتربط جهاز فاضي بجهاز فيه بيانات — مش بتدمج جهازين فيهم بيانات. خد نسخة احتياطية الأول.");
+    return;
+  }
+  closeSheet();
+  showVault("join");
+}
+async function syncJoinGo(){
+  var tok=$("#jnTok").value.trim(),code=$("#jnCode").value.trim(),repo=$("#jnRepo").value.trim()||"hesabat-sync";
+  var btn=$("#jnGo");
+  if(!tok){alert("الصق التوكن");return;}
+  if(cleanCode(code).length<20){alert("كود المزامنة ناقص");return;}
+  btn.disabled=true;btn.textContent="بجيب بياناتك…";
+  try{
+    var got=await syncJoinFetch(tok,repo,code);
+    pendingSyncJoin=got;
+    afterPin=async function(pin){
+      recShown=await setLocalPin(pin);
+      await syncConfigure({code:got.code,salt:got.salt,token:got.token,owner:got.owner,repo:got.repo,
+        sha:got.sha,baseUpdatedAt:got.baseUpdatedAt,rev:got.rev,baseHash:await sha256hex(JSON.stringify(S))});
+      SYNC.lastSync=new Date().toISOString();
+      await syncSaveLocal();
+      pendingSyncJoin=null;
+      showVault("code");
+    };
+    showVault("newpin","تمام — اعمل PIN للجهاز ده");
+  }catch(e){
+    btn.disabled=false;btn.textContent="ابدأ";
+    var m=(e&&e.message)||"ERR";
+    if(m==="NO_BLOB")alert("الريبو موجود بس مفيش ملف مزامنة جواه. فعّل المزامنة على الموبايل الأول.");
+    else if(m==="NO_REPO")alert("مفيش ريبو اسمه «"+repo+"» على الحساب ده.");
+    else alert(syncErrText(m));
+  }
+}
+function syncConflictSheet(){
+  var c=SYNC.conflict||{};
+  openSheet('<h3>في اختلاف<button data-close="1">×</button></h3>'+
+    '<div class="hint" style="margin-top:0;color:#C0392B;font-weight:700">الجهازين اتعدلوا والنت كان قاطع. مش هكتب نسخة فوق التانية لوحدي — إنت اللي تختار.</div>'+
+    '<div class="line"><span class="lbl">آخر تعديل على السيرفر</span><span class="val">'+esc(syncWhen(c.remoteUpdatedAt))+'</span></div>'+
+    '<div class="line"><span class="lbl">اللي على الجهاز ده</span><span class="val">'+esc(localChangeSummary())+'</span></div>'+
+    (c.keys?'<div class="hint" style="color:#C0392B">الملف اللي على السيرفر متشفر بمفتاح تاني خالص — يعني اتعمل من خزنة مستقلة، مش من الجهاز ده.</div>':'')+
+    '<div class="actions"><button class="btn gold" data-act="syncTakeMine">كمّل بنسخة الجهاز ده</button></div>'+
+    '<div class="actions"><button class="btn ghost" data-act="syncTakeTheirs">استخدم نسخة الجهاز التاني</button></div>'+
+    '<div class="actions"><button class="btn ghost" data-act="syncDownloadTheirs">نزّل نسخة الجهاز التاني كملف</button></div>'+
+    '<div class="hint">أي اختيار بيرفع نسخة فوق التانية. نزّل الملف الأول لو عايز تراجع قبل ما تقرر.</div>');
+}
+async function syncDownloadTheirs(){
+  try{
+    var got=await ghGetBlob(SYNC.owner,SYNC.repo);
+    if(got.missing){alert("مفيش ملف على السيرفر.");return;}
+    var payload=JSON.stringify({app:"lens-aura-sync",v:1,downloadedAt:new Date().toISOString(),blob:got.blob},null,2);
+    var name="lens-aura-sync-"+todayISO()+"-"+Date.now()+".json";
+    var url=URL.createObjectURL(new Blob([payload],{type:"application/json"}));
+    var a2=document.createElement("a");a2.href=url;a2.download=name;
+    document.body.appendChild(a2);a2.click();
+    setTimeout(function(){URL.revokeObjectURL(url);a2.remove();},1500);
+    alert("اتنزّل الملف المشفر ✓ — بيفتح بكود المزامنة.");
+  }catch(e){alert(syncErrText((e&&e.message)||"ERR"));}
+}
+function syncAdoptSheet(){
+  openSheet('<h3>كود المزامنة اتغير<button data-close="1">×</button></h3>'+
+    '<div class="hint" style="margin-top:0">الجهاز التاني عمل كود جديد. بياناتك هنا زي ما هي — اكتب الكود الجديد عشان تكمّل مزامنة.</div>'+
+    '<input id="adCode" placeholder="AURA-XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" style="text-align:center;letter-spacing:1px;font-family:ui-monospace,monospace">'+
+    '<div class="actions"><button class="btn gold" id="adGo">استخدم الكود الجديد</button></div>');
+  $("#adGo").onclick=async function(){
+    try{
+      await syncAdoptCode($("#adCode").value.trim());
+      closeSheet();
+      var r=await syncNow();
+      alert(r.status==="pulled"?"اتزامنت ✓ — الكود الجديد شغال":"تمام — الكود الجديد شغال ✓");
+      render();
+    }catch(e){
+      var m=(e&&e.message)||"ERR";
+      alert(m==="CODE_WRONG"?"الكود مش بيفتح الملف ده.":syncErrText(m));
+    }
+  };
+}
+function syncRotateTap(){
+  if(!confirm("هيتعمل كود مزامنة جديد، والكود القديم يبطّل يشتغل. الجهاز التاني هيكتب الجديد في أول مزامنة. تكمل؟"))return;
+  syncRotate().then(function(code){
+    syncCodeSheet(code,{title:"الكود الجديد",hint:"اكتب الكود ده على الجهاز التاني في أول مزامنة. بياناتك زي ما هي — اللي اتغير هو مفتاح الملف بس."});
+  }).catch(function(e){
+    var m=(e&&e.message)||"ERR";
+    alert(m==="FIRST_CONFLICT"?"في اختلاف بين الجهازين — ظبّطه الأول وبعدين غيّر الكود.":syncErrText(m));
+  });
+}
+function syncOffTap(){
+  if(!confirm("هفصل المزامنة عن الجهاز ده. البيانات هتفضل زي ما هي، بس التعديلات مش هتتنقل. تكمل؟"))return;
+  syncDisconnect().then(function(){
+    closeSheet();render();
+    alert("اتفصل ✓ — البيانات هنا زي ما هي. لو عايز تمسح التوكن من جيتهاب كمان، ده من إعدادات التوكنات عندك.");
+  });
+}
+async function afterUnlockSync(){
+  try{
+    await syncLoadLocal();
+    if(!SYNC.on)return;
+    var r=await syncNow();
+    if(r.status==="pulled")render();
+    if(r.status==="conflict")syncConflictSheet();
+  }catch(e){}
+}
+function initSyncAuto(){
+  window.addEventListener("online",function(){if(DATAKEY&&SYNC.on)syncNow();});
+  setInterval(function(){if(DATAKEY&&SYNC.on&&!SYNC.busy&&!document.hidden)syncNow();},60000);
+}
+
 /* ---------- boot ---------- */
+initSyncAuto();
 boot();
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
 window.__APP={get S(){return S;},totals:totals,supplierStats:supplierStats,traderLedger:traderLedger,orderTotal:orderTotal,productStats:productStats,traderStats:traderStats,
@@ -1886,6 +2392,9 @@ window.__APP={get S(){return S;},totals:totals,supplierStats:supplierStats,trade
          storage:function(){return localStorage.getItem(STORE_KEY);},
          raw:function(){return ENC;},_create:createVault,_open:openWith,_save:persist},
   face:{register:faceRegister,unlock:faceUnlock,state:function(){return ENC&&ENC.face;},settings:faceSettings},
+  sync:{now:syncNow,state:function(){return SYNC;},configure:syncConfigure,load:syncLoadLocal,local:syncSaveLocal,
+        build:buildBlob,open:openBlob,join:syncJoinFetch,rotate:syncRotate,adopt:syncAdoptCode,off:syncDisconnect,
+        setPin:setLocalPin,code:makeSyncCode,hash:sha256hex,sheet:syncSheet},
   importCsv:importSheet,importPreview:importPreview,parseCSV:parseCSV,monthStats:monthStats,adjust:adjustStockForm};
 })();
 </script>
