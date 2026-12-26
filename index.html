@@ -117,6 +117,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
 .pad button{background:rgba(255,255,255,.11);border:0;color:#fff;font-size:20px;font-weight:700;padding:15px 0;border-radius:14px;font-family:inherit}
 .pad button:active{background:rgba(255,255,255,.24)}
 .lock .link{background:0;border:0;color:var(--gold);font-size:13.5px;margin-top:14px;font-family:inherit;text-decoration:underline}
+.link{background:0;border:0;padding:0;color:#4A5875;font-size:12.5px;font-weight:700;font-family:inherit;text-decoration:underline;text-underline-offset:2px}
 .shake{animation:sh .3s}
 @keyframes sh{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
 
@@ -339,6 +340,20 @@ function totals(){
   t.cash=t.collected-t.cashOut;
   t.aov=t.orders?t.revenue/t.orders:0;
   return t;
+}
+function findProductByName(name){
+  var n=String(name||"").replace(/\s+/g," ").trim().toLowerCase();
+  if(!n)return null;
+  var i,pn;
+  for(i=0;i<S.products.length;i++){
+    pn=String(S.products[i].name||"").replace(/\s+/g," ").trim().toLowerCase();
+    if(pn===n)return S.products[i];
+  }
+  for(i=0;i<S.products.length;i++){
+    pn=String(S.products[i].name||"").replace(/\s+/g," ").trim().toLowerCase();
+    if(pn&&(pn.indexOf(n)===0||n.indexOf(pn)===0))return S.products[i];
+  }
+  return null;
 }
 function prodName(id){var p=byId(S.products,id);return p?p.name:"(منتج محذوف)";}
 function traderName(id){var t=byId(S.traders,id);return t?t.name:"(تاجر محذوف)";}
@@ -637,18 +652,16 @@ function viewStock(){
   var list=S.products.filter(function(x){return !x.archived;}).slice().sort(function(a,b){return a.name.localeCompare(b.name,"ar");});
   var body=list.length?list.map(function(p){
     var st=productStats(p.id);
-    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(p.name)+(p.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
-      '<div class="s">'+esc(p.brand||"")+'</div>'+
-      '<div style="margin-top:4px"><span class="pill">بلانو: '+qn(st.remP)+' علبة من '+qn(st.pQty)+'</span><span class="pill">باورد: '+qn(st.remW)+' علبة من '+qn(st.wQty)+'</span></div>'+
-      '<div style="margin-top:4px">'+costPill(st,"p")+costPill(st,"w")+'</div>'+
-      '<div class="costrow">تكلفة العلبة يدوي — بلانو <input class="mini" type="number" inputmode="decimal" min="0" step="0.01" data-cost="p" data-id="'+p.id+'" value="'+(st.manP?st.manP:"")+'" placeholder="0"> باورد <input class="mini" type="number" inputmode="decimal" min="0" step="0.01" data-cost="w" data-id="'+p.id+'" value="'+(st.manW?st.manW:"")+'" placeholder="0"></div>'+
-      '<div class="s">'+((st.basisP==="purchases"||st.basisW==="purchases")?'فيه مشتريات: التكلفة بتتحسب من متوسط المشتريات، والرقم اليدوي بيتسجل بس مش مستخدم':'مفيش مشتريات: الربح بيتحسب بالتكلفة اليدوي')+'</div>'+
+    var adjP=st.adjP||0, adjW=st.adjW||0;
+    var provenance='اتجاب '+qn(st.pQty+st.wQty)+' · اتباع '+qn(st.soldP+st.soldW)+(adjP+adjW?' · تعديل '+qn(adjP+adjW):'');
+    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(p.name)+(p.ex?'<span class="tag ex">مثال</span>':'')+(p.archived?'<span class="tag bad">مؤرشف</span>':'')+'</div>'+
+      '<div style="margin-top:4px"><span class="pill">بلانو: '+qn(st.remP)+' علبة</span><span class="pill">باورد: '+qn(st.remW)+' علبة</span></div>'+
+      '<div class="s">'+provenance+'</div>'+
+      '<div style="margin-top:2px">'+costPill(st,"p")+costPill(st,"w")+'</div>'+
+      '<div class="s" style="font-size:11.5px">التكلفة بتتحسب من المشتريات لوحدها. التكلفة اليدوية احتياطية بس للمنتج اللي لسه مشترتهوش.</div>'+
+      '<div style="margin-top:6px"><button class="link" data-act="newPurchase">＋ مشترى</button> · <button class="link" data-act="adjustStock" data-id="'+p.id+'">جرد</button> · <button class="link" data-act="editProduct" data-id="'+p.id+'">تعديل</button> · <button class="link" data-act="del" data-kind="product" data-id="'+p.id+'">حذف</button></div>'+
       '</div>'+
-      '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div>'+
-      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+
-      '<button class="iconbtn" data-act="adjustStock" data-id="'+p.id+'">جرد</button>'+
-      '<button class="iconbtn" data-act="editProduct" data-id="'+p.id+'">تعديل</button>'+
-      '<button class="iconbtn" data-act="del" data-kind="product" data-id="'+p.id+'">حذف</button></div></div></div>';
+      '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div></div></div>';
   }).join(""):'<div class="empty">ضيف منتجاتك الأول.</div>';
   var sups=S.suppliers.map(function(sp){
     var l=supplierStats(sp.id);
@@ -734,7 +747,8 @@ function viewPurchases(){
     var k=p.kind==="power"?"باورد":"بلانو";
     var badge=isCash(p)?'<span class="tag ok">كاش</span>':('<span class="tag">آجل'+(p.due?' · مستحق '+dmy(p.due):'')+'</span>');
     return '<div class="row"><div><div class="t">'+esc(prodName(p.productId))+(p.ex?'<span class="tag ex">مثال</span>':'')+badge+'</div>'+
-      '<div class="s">'+dmy(p.date)+' · '+k+' · '+qn(p.qty)+' × '+money(p.unitCost)+' · '+esc(p.supplierId?supplierName(p.supplierId):"مفيش مورد")+'</div></div>'+
+      '<div class="s">'+dmy(p.date)+' · '+k+' · '+qn(p.qty)+' × '+money(p.unitCost)+' · '+esc(p.supplierId?supplierName(p.supplierId):"مفيش مورد")+'</div>'+
+      '<div class="s">'+(byId(S.products,p.productId)?('<span class="tag ok">زوّد المخزون: '+(p.kind==="power"?"باورد":"بلانو")+' +'+qn(p.qty)+' → المتبقي '+qn(p.kind==="power"?productStats(p.productId).remW:productStats(p.productId).remP)+'</span>'):'<span class="tag bad">منتج غير مربوط — المخزون مش اتحرك</span>')+'</div></div>'+
       '<div class="a"><div class="num">'+money(num(p.qty)*num(p.unitCost))+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
       '<button class="iconbtn" data-act="editPurchase" data-id="'+p.id+'">تعديل</button>'+
@@ -897,12 +911,19 @@ function viewAdjustments(){
   },"newAdjust","تعديل مخزون");
 }
 
+function defaultPurchaseProduct(){
+  var last=S.purchases.length?S.purchases[S.purchases.length-1]:null;
+  if(last&&byId(S.products,last.productId))return last.productId;
+  var active=S.products.filter(function(x){return !x.archived;});
+  return active.length?active[0].id:(S.products.length?S.products[0].id:"");
+}
 function newPurchaseForm(){
   if(!S.products.length){alert("ضيف منتج الأول");return newProductForm();}
   var supOpts=S.suppliers.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join("");
   openSheet('<h3>مشترى جديد<button data-close="1">×</button></h3>'+
     '<label>التاريخ</label><input type="date" id="pDate" value="'+todayISO()+'">'+
-    '<label>المنتج</label><select id="pProd">'+optProducts()+'</select>'+
+    '<label>المنتج</label><select id="pProd">'+optProducts(defaultPurchaseProduct())+'<option value="__new">＋ منتج جديد…</option></select>'+
+    '<div class="hint" id="pOnHand" style="margin-top:4px"></div>'+
     '<div class="grid2"><div><label>النوع</label><select id="pKind"><option value="plano">بلانو</option><option value="power">باورد</option></select></div>'+
     '<div><label>عدد العلب</label><input id="pQty" type="number" inputmode="decimal" min="0" step="1" value="1"></div></div>'+
     '<label>سعر تكلفة العلبة (ج.م)</label><input id="pCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">'+
@@ -912,8 +933,17 @@ function newPurchaseForm(){
     '<div><label>تاريخ الاستحقاق</label><input type="date" id="pDue"></div></div></div>'+
     '<div class="totalbar"><span>الإجمالي</span><span id="pTotal">0.00</span></div>'+
     '<div class="actions"><button class="btn" id="pSave">احفظ</button></div>');
-  function rec(){ $("#pTotal").textContent=money(num($("#pQty").value)*num($("#pCost").value)); }
+  function rec(){ $("#pTotal").textContent=money(num($("#pQty").value)*num($("#pCost").value)); onHand(); }
+  function onHand(){
+    var pid=$("#pProd").value, kind=$("#pKind").value, el=$("#pOnHand");
+    if(!el)return;
+    if(pid==="__new"||!byId(S.products,pid)){el.textContent="منتج جديد — هيتضاف للمخزون أول مرة";return;}
+    var st=productStats(pid), cur=(kind==="power"?st.remW:st.remP);
+    el.textContent="المتبقي دلوقتي: "+qn(cur)+" علبة "+(kind==="power"?"باورد":"بلانو")+" — هيزيد "+qn(num($("#pQty").value)||0);
+  }
   $("#pQty").oninput=rec; $("#pCost").oninput=rec;
+  $("#pProd").onchange=onHand; $("#pKind").onchange=onHand;
+  onHand();
   $("#pPay").onchange=function(){
     $("#pDueWrap").classList.toggle("hidden",this.value!=="آجل");
     if(this.value==="آجل"){$("#pDue").value=addDays($("#pDate").value||todayISO(),num($("#pDays").value));}
@@ -923,11 +953,23 @@ function newPurchaseForm(){
   $("#pSave").onclick=function(){
     var q=num($("#pQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
     if($("#pSup")&&$("#pSup").value&&!byId(S.suppliers,$("#pSup").value)){alert("اختار المورد الأول");return;}
+    var pid=$("#pProd").value;
+    if(pid==="__new"){
+      var nm=prompt("اسم المنتج الجديد:");
+      if(!nm||!nm.trim()){alert("اكتب اسم المنتج");return;}
+      var found=findProductByName(nm);
+      if(found){pid=found.id;}
+      else{var np={id:uid(),name:nm.replace(/\s+/g," ").trim(),brand:""};S.products.push(np);pid=np.id;}
+    }
+    if(!byId(S.products,pid)){alert("اختار المنتج");return;}
     var pay=$("#pPay").value, due=pay==="آجل"?($("#pDue").value||addDays($("#pDate").value||todayISO(),num($("#pDays").value))):"";
-    S.purchases.push({id:uid(),date:$("#pDate").value||todayISO(),productId:$("#pProd").value,
-      kind:$("#pKind").value,qty:q,unitCost:num($("#pCost").value),note:"",
+    var kind=$("#pKind").value;
+    S.purchases.push({id:uid(),date:$("#pDate").value||todayISO(),productId:pid,
+      kind:kind,qty:q,unitCost:num($("#pCost").value),note:"",
       supplierId:$("#pSup").value||"",pay:pay,due:due});
     save();closeSheet();
+    var stx=productStats(pid);
+    alert("اتسجل المشترى ✓\n"+prodName(pid)+" — "+qn(q)+" علبة "+(kind==="power"?"باورد":"بلانو")+"\nالمتبقي بقى "+qn(kind==="power"?stx.remW:stx.remP)+" علبة");
   };
 }
 
