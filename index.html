@@ -663,26 +663,17 @@ function viewStock(){
       '</div>'+
       '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div></div></div>';
   }).join(""):'<div class="empty">ضيف منتجاتك الأول.</div>';
-  var sups=S.suppliers.map(function(sp){
-    var l=supplierStats(sp.id);
-    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(sp.name)+(sp.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
-      '<div class="s">'+(sp.phone?esc(sp.phone):"مفيش تليفون")+' · اشترى '+money(l.bought)+' · دفع '+money(l.paid)+'</div>'+
-      '<div class="s"'+(l.overdue>0.004?' style="color:var(--red);font-weight:700"':'')+'>'+(l.nextDue?("مستحق: "+dmy(l.nextDue)+(l.maxLate>0?" · متأخر "+l.maxLate+" يوم":"")):"مفيش استحقاق")+'</div></div>'+
-      '<div class="a"><div class="num" style="color:'+(l.balance>0.004?"var(--red)":(l.balance<-0.004?"var(--green)":"var(--muted)"))+'">'+money(Math.abs(l.balance))+'</div><div class="s" style="font-weight:800;color:'+(l.balance>0.004?"var(--red)":(l.balance<-0.004?"var(--green)":"var(--muted)"))+'">'+(l.balance>0.004?"عليك":(l.balance<-0.004?"ليك":"متظبط"))+'</div>'+
-      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+
-      (hasPhone(sp)?callBtn(sp)+waBtn(sp,"مرحبا "+sp.name,"واتساب"):'')+
-      '<button class="iconbtn" data-act="newSupPay" data-sup="'+sp.id+'">دفعة</button>'+
-      '<button class="iconbtn" data-act="editSupplier" data-id="'+sp.id+'">تعديل</button>'+
-      '<button class="iconbtn" data-act="del" data-kind="supplier" data-id="'+sp.id+'">حذف</button></div></div></div>';
-  }).join("");
-  var boxes=0; list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.remP+sx.remW;});
+  var boxes=0, adj=0;
+  list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.remP+sx.remW;adj+=(sx.adjP||0)+(sx.adjW||0);});
+  var movedIn=0, movedOut=0;
+  S.purchases.forEach(function(pp){movedIn+=num(pp.qty);});
+  S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){movedOut+=num(l.qty);});});
   return strip([{k:"منتجات",v:qn(list.length)},{k:"علب متبقية",v:qn(boxes)},{k:"قيمة المخزون",v:money(t.stock)}])+
-    '<div class="card"><h2>المخزون <span class="sub">'+money(t.stock)+'</span></h2>'+body+
-    '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى</button></div></div>'+
-    strip([{k:"موردين",v:qn(S.suppliers.length)},{k:"عليك",v:money(t.owedSuppliers),cls:"r"},{k:"مستحق قريب",v:money(t.supDueSoon)},{k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""}])+
-    '<div class="card"><h2>عليك للموردين <span class="sub">'+money(t.owedSuppliers)+'</span></h2>'+
-    (sups||'<div class="empty">ضيف موردينك الأول.</div>')+
-    '<div class="actions"><button class="btn" data-act="newSupplier">＋ ضيف مورد</button><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button><button class="btn ghost" data-act="newPurchase">＋ مشترى</button></div></div>';
+    '<div class="card"><h2>المخزون <span class="sub">'+money(t.stock)+'</span></h2>'+
+    '<div class="hint" style="margin-top:0">البضاعة بس: كل منتج وكام علبة باقية وقيمتها وتكلفتها. اتجاب '+qn(movedIn)+' علبة · اتباع '+qn(movedOut)+(adj?' · تعديل '+qn(adj):'')+'.</div>'+
+    (body||'<div class="empty">ضيف منتجاتك الأول.</div>')+
+    '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
+    '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
 }
 
 function simpleList(title,list,renderOne,addAct,addLabel){
@@ -731,6 +722,12 @@ function viewSuppliers(){
     (rows||'<div class="empty">ضيف موردينك الأول.</div>')+
     '<div class="actions"><button class="btn gold" data-act="newPurchase">＋ فاتورة مشتريات</button><button class="btn ghost" data-act="newSupplier">＋ ضيف مورد</button><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button></div>'+
     '<div class="hint" style="margin-top:8px">الرصيد بالسالب يعني عليك للمورد، وبالموجب يعني دفعت له أكتر من اللي عليه — الرقم نفسه بيقول.</div></div>'+
+    '<div class="card"><h2>دفعات الموردين <span class="sub">'+money(t.supPaid)+'</span></h2>'+
+    (S.supplierPayments.length?S.supplierPayments.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");}).slice(0,6).map(function(p){
+      return '<div class="row"><div><div class="t">'+esc(supplierName(p.supplierId))+'</div><div class="s">'+dmy(p.date)+' · '+esc(p.method||"")+(p.note?" · "+esc(p.note):"")+'</div></div>'+
+        '<div class="a"><div class="num">'+money(p.amount)+'</div></div></div>';
+    }).join(""):'<div class="empty">مفيش دفعات للموردين لسه.</div>')+
+    '<div class="actions"><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button><button class="btn ghost" data-goto="suppay">كل الدفعات ›</button></div></div>'+
     '<div class="card"><h2>آخر المشتريات</h2>'+
     (S.purchases.length?S.purchases.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");}).slice(0,10).map(function(p){
       var badge=isCash(p)?'<span class="tag ok">كاش</span>':('<span class="tag">آجل'+(p.due?' · مستحق '+dmy(p.due):'')+'</span>');
@@ -799,8 +796,8 @@ function viewBackup(){
 /* ---------- render ---------- */
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وتجار"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
-  payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["التجار","حساب كل تاجر"],stock:["المخزون","الرصيد والتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],suppliers:["الموردين","مشتريات ورصيد كل مورد"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
+  payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["التجار","حساب كل تاجر"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
+  sales:["المبيعات","كل أوردر اتباع"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
   var v=$("#view");
   if(VIEW==="home")v.innerHTML=viewHome();
