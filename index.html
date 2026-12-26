@@ -469,7 +469,7 @@ function viewHome(){
       '<div class="s">مستحق قريب: '+money(t.dueSoon)+'</div>'+
       '<div class="s">متأخر: '+money(t.overdue)+'</div>'+
       '<div class="s">'+(lateN?lateN+' تاجر متأخر':'مفيش تاجر متأخر')+'</div></div>'+
-    '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(Math.max(t.owedSuppliers,0),true).txt+'</div><div class="s" style="font-weight:800;color:var(--red)">'+(t.owedSuppliers>0.004?"عليك":(t.owedSuppliers<-0.004?"دفعت زيادة":"متظبط"))+'</div>'+
+    '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.owedSuppliers,true).txt+'</div><div class="s" style="font-weight:800;color:'+(t.owedSuppliers>0.004?"var(--red)":(t.owedSuppliers<-0.004?"var(--green)":"var(--muted)"))+'">'+(t.owedSuppliers>0.004?"عليك":(t.owedSuppliers<-0.004?"دفعت زيادة":"متظبط"))+'</div>'+
       '<div class="s">مستحق قريب: '+money(t.supDueSoon)+'</div>'+
       '<div class="s">متأخر: '+money(t.supOverdue)+'</div>'+
       '<div class="s">'+(supLateN?supLateN+' مورد متأخر':'مفيش مورد متأخر')+'</div></div>'+
@@ -713,7 +713,7 @@ function viewSuppliers(){
       '<button class="iconbtn" data-act="editSupplier" data-id="'+sp.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="supplier" data-id="'+sp.id+'">حذف</button></div></div></div>';
   }).join("");
-  return strip([{k:"المشتريات",v:money(t.purchases)},{k:(t.owedSuppliers>0.004?"عليك للموردين":(t.owedSuppliers<-0.004?"دفعت زيادة":"الرصيد للموردين")),v:bal.txt,cls:bal.cls},{k:"مدفوع",v:money(t.paidToSuppliers),cls:"g"},{k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""}])+
+  return strip([{k:"المشتريات",v:money(t.purchases)},{k:(t.owedSuppliers>0.004?"عليك للموردين":(t.owedSuppliers<-0.004?"دفعت زيادة للموردين":"الرصيد للموردين")),v:bal.txt,cls:bal.cls},{k:"مدفوع",v:money(t.paidToSuppliers),cls:"g"},{k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""}])+
     '<div class="card"><h2>الموردين <span class="sub">'+S.suppliers.length+'</span></h2>'+
     (rows||'<div class="empty">ضيف موردينك الأول.</div>')+
     '<div class="actions"><button class="btn gold" data-act="newPurchase">＋ فاتورة مشتريات</button><button class="btn ghost" data-act="newSupplier">＋ ضيف مورد</button><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button></div>'+
@@ -1832,7 +1832,8 @@ window.__APP={get S(){return S;},totals:totals,supplierStats:supplierStats,trade
          lock:lockApp,enter:enterApp,age:function(ms){idleAt=Date.now()-ms;},checkIdle:checkIdle,
          storage:function(){return localStorage.getItem(STORE_KEY);},
          raw:function(){return ENC;},_create:createVault,_open:openWith,_save:persist},
-  face:{register:faceRegister,unlock:faceUnlock,state:function(){return ENC&&ENC.face;},settings:faceSettings}};
+  face:{register:faceRegister,unlock:faceUnlock,state:function(){return ENC&&ENC.face;},settings:faceSettings},
+  importCsv:importSheet,importPreview:importPreview,parseCSV:parseCSV,monthStats:monthStats,adjust:adjustStockForm};
 })();
 </script>
 </body>
