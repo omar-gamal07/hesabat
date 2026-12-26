@@ -61,7 +61,8 @@ button{font-family:inherit}
 .btn.small{padding:8px 11px;font-size:13px;width:auto;border-radius:10px}
 .btn.danger{background:#fff;color:var(--red);border:1px solid #F0C9C3}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.iconbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font-size:13.5px;font-weight:700;color:var(--navy)}
+.iconbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font-size:13.5px;font-weight:700;color:var(--navy);text-decoration:none;display:inline-block}
+.iconbtn.muted{color:#9AA1AE;border-style:dashed}
 nav#tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 3px calc(6px + env(safe-area-inset-bottom))}
 nav#tabs button{background:0;border:0;padding:5px 1px;font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font-family:inherit}
 nav#tabs button .ic{font-size:19px;line-height:1}
@@ -86,6 +87,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .menuItem{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:15px;font-weight:700;background:0;border:0;width:100%;text-align:right;font-family:inherit;color:var(--text)}
 .menuItem:last-child{border-bottom:0}
+.lock{position:fixed;inset:0;z-index:120;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px}
+.lock.hidden{display:none}
+.lockbox{width:100%;max-width:320px;text-align:center}
+.lockbox h2{color:#fff;font-size:18px;margin:0 0 4px}
+.lockbox .msg{font-size:13.5px;opacity:.85;min-height:22px;margin-bottom:12px}
+.dots{display:flex;gap:14px;justify-content:center;margin-bottom:16px}
+.dots span{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.5)}
+.dots span.on{background:var(--gold);border-color:var(--gold)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{background:rgba(255,255,255,.11);border:0;color:#fff;font-size:20px;font-weight:700;padding:15px 0;border-radius:14px;font-family:inherit}
+.pad button:active{background:rgba(255,255,255,.24)}
+.lock .link{background:0;border:0;color:var(--gold);font-size:13.5px;margin-top:14px;font-family:inherit;text-decoration:underline}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
 </style>
 </head>
 <body>
@@ -102,12 +117,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
   <button data-view="traders"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.2 11H5.2z"/><path d="M4 9l1.6-5h12.8L20 9"/><path d="M9.5 13.5h5"/></svg></span>التجار</button>
   <button data-view="stock"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-4.5L21 8l-9 4.5z"/><path d="M3 8v8l9 4.5 9-4.5V8"/><path d="M12 12.5V20.5"/></svg></span>المخزون</button>
 </nav>
+<div class="lock hidden" id="vault"></div>
 <div class="sheet hidden" id="sheet"><div class="panel" id="panel"></div></div>
 <script>
 (function(){
 "use strict";
-var KEY="lensaura.wholesale.v1", APP=1, STORE_PHONE="01044606600", STORE_NAME="Lens Aura";
-var S=null, VIEW="home", draftLines=null;
+var OLD_KEY="lensaura.wholesale.v1", STORE_KEY="lensaura.hesabat.v2", APP=2, KDF_ITERS=250000, PIN_LEN=6, STORE_PHONE="01044606600", STORE_NAME="Lens Aura";
+var S=null, VIEW="home", draftLines=null, promptDismissed=false, promptShown=false;
 var METHODS=["كاش","فيزا","محفظة","انستاباي","تاني"];
 
 function $(s,r){return (r||document).querySelector(s);}
@@ -120,6 +136,33 @@ function todayISO(){var d=new Date();var l=new Date(d.getTime()-d.getTimezoneOff
 function dmy(iso){if(!iso)return "";var p=String(iso).split("-");return p.length===3?(p[2]+"/"+p[1]+"/"+p[0]):iso;}
 function daysSince(iso){if(!iso)return null;var a=new Date(iso+"T00:00:00"),b=new Date(todayISO()+"T00:00:00");return Math.round((b-a)/86400000);}
 function waPhone(p){var x=String(p||"").replace(/\D/g,"");if(!x)return "";if(x.indexOf("00")===0)x=x.slice(2);if(x.charAt(0)==="0")x="20"+x.slice(1);return x;}
+function normPhone(raw){
+  var d=String(raw||"").replace(/[^\d]/g,"");
+  if(!d)return "";
+  if(d.indexOf("00")===0)d=d.slice(2);
+  if(d.charAt(0)==="0")d="20"+d.slice(1);
+  else if(d.length===10&&d.charAt(0)==="1")d="20"+d;
+  return "+"+d;
+}
+function telLink(p){return "tel:"+String(p||"").replace(/[^\d+]/g,"");}
+function hasPhone(t){return !!(t&&t.phone&&waPhone(t.phone));}
+function waFor(t,text){var ph=waPhone(t&&t.phone);if(!ph)return "";return "https://wa.me/"+ph+"?text="+encodeURIComponent(text);}
+function callBtn(t){
+  if(!hasPhone(t))return '<button class="iconbtn muted" data-act="needPhone" data-id="'+t.id+'">اتصال</button>';
+  return '<a class="iconbtn" href="'+telLink(t.phone)+'">اتصال</a>';
+}
+function waBtn(t,text,label){
+  if(!hasPhone(t))return '<button class="iconbtn muted" data-act="needPhone" data-id="'+t.id+'">'+label+'</button>';
+  return '<a class="iconbtn" href="'+waFor(t,text)+'" target="_blank" rel="noopener">'+label+'</a>';
+}
+function statementText(t){
+  var st=traderStats(t.id);
+  return ["كشف حساب - "+STORE_NAME,"التاجر: "+t.name,"إجمالي المبيعات: "+money(st.sales)+" ج.م","إجمالي المدفوع: "+money(st.paid)+" ج.م","الباقي عليك: "+money(st.balance)+" ج.م","شكراً لتعاملكم معانا",STORE_NAME+" - "+STORE_PHONE].join("\n");
+}
+function receiptText(p){
+  var t=byId(S.traders,p.traderId), st=t?traderStats(t.id):{balance:0};
+  return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"التاجر: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),"الباقي عليك: "+money(st.balance)+" ج.م","شكراً لتعاملكم معانا",STORE_NAME+" - "+STORE_PHONE].join("\n");
+}
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
 
 /* ---------- seed ---------- */
@@ -128,9 +171,9 @@ function seed(){
   var P=[{id:"p1",name:"Fresh Lady Sepia",brand:"Fresh Lady",ex:1},
          {id:"p2",name:"Fresh Lady Georgina",brand:"Fresh Lady",ex:1},
          {id:"p3",name:"Fresh Lady Cleopatra Hazel",brand:"Fresh Lady",ex:1}];
-  var T=[{id:"t1",name:"مثال - محل النور",phone:"01000000001",ex:1},
-         {id:"t2",name:"مثال - بصريات الأمل",phone:"01000000002",ex:1},
-         {id:"t3",name:"مثال - تاجر ٣",phone:"01000000003",ex:1}];
+  var T=[{id:"t1",name:"مثال - محل النور",phone:"+201000000001",ex:1},
+         {id:"t2",name:"مثال - بصريات الأمل",phone:"+201000000002",ex:1},
+         {id:"t3",name:"مثال - تاجر ٣",phone:"+201000000003",ex:1}];
   return {version:APP,products:P,traders:T,
     purchases:[{id:uid(),date:back(16),productId:"p1",kind:"plano",qty:100,unitCost:50,note:"مثال",ex:1},
                {id:uid(),date:back(16),productId:"p2",kind:"power",qty:50,unitCost:75,note:"مثال",ex:1},
@@ -149,8 +192,6 @@ function seed(){
               {id:uid(),date:back(5),type:"تغليف",amount:60,note:"مثال",ex:1}],
     nextNo:1004,lastBackup:null};
 }
-function load(){try{var r=localStorage.getItem(KEY);if(r){var d=JSON.parse(r);if(d&&d.version===APP&&d.products&&d.orders)return d;}}catch(e){}return seed();}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){alert("مش قادر أحفظ على الجهاز: "+(e&&e.message||e));}render();}
 
 /* ---------- calculations ---------- */
 function orderTotal(o){var t=0;(o.lines||[]).forEach(function(l){t+=num(l.qty)*num(l.price);});return t;}
@@ -224,8 +265,11 @@ function secRow(label){return '<div class="line" style="background:'+"#1F2A44"+'
 function viewHome(){
   var t=totals(), h="";
   var ds=daysSince(S.lastBackup);
-  if(S.lastBackup===null||ds===null||ds>=7){
-    h+='<div class="banner"><div>'+(S.lastBackup===null?"لسه معملتش نسخة احتياطية.":("آخر نسخة احتياطية من "+ds+" يوم."))+'<br>خد نسخة قبل ما يحصل حاجة للموبايل.</div><button data-act="backup">اعمل نسخة</button></div>';
+  var lastTxt=S.lastBackup?("آخر نسخة احتياطية: "+dmy(S.lastBackup)+" (من "+ds+" يوم)"):"لسه معملتش نسخة احتياطية";
+  if(backupOverdue()&&!promptDismissed){
+    h+='<div class="banner"><div><b>وقت النسخة الأسبوعية</b><br>'+lastTxt+'<br>البيانات على الموبايل بس — خد نسخة واحفظها في iCloud.</div><button data-act="backupNow">احفظ نسخة</button></div>';
+  } else {
+    h+='<div class="card" style="padding:10px 13px;margin-bottom:12px"><div class="line" style="border:0;padding:0"><span class="lbl" style="font-size:13px">'+lastTxt+'</span><button class="iconbtn" data-act="backupNow">احفظ نسخة</button></div></div>';
   }
   h+='<div class="grid2">'+
     '<div class="stat"><div class="k">المبيعات</div><div class="v">'+money(t.revenue)+'</div></div>'+
@@ -277,6 +321,7 @@ function viewOrders(){
       '<div class="s">'+dmy(o.date)+' · '+(o.lines||[]).length+' صنف · '+esc((o.lines||[]).map(function(l){return prodName(l.productId)+" × "+qn(l.qty);}).join("، "))+'</div></div>'+
       '<div class="a"><div class="num">'+money(orderTotal(o))+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+      (byId(S.traders,o.traderId)?callBtn(byId(S.traders,o.traderId)):'')+
       '<button class="iconbtn" data-act="invoice" data-id="'+o.id+'">فاتورة</button>'+
       '<button class="iconbtn" data-act="del" data-kind="order" data-id="'+o.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش أوردرات لسه.</div>';
@@ -287,14 +332,17 @@ function viewOrders(){
 function viewPayments(){
   var list=S.payments.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");});
   var body=list.length?list.map(function(p){
-    return '<div class="row"><div><div class="t">'+esc(traderName(p.traderId))+(p.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
+    var t=byId(S.traders,p.traderId);
+    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(traderName(p.traderId))+(p.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
       '<div class="s">'+dmy(p.date)+' · '+esc(p.method||"")+(p.note?" · "+esc(p.note):"")+'</div></div>'+
       '<div class="a"><div class="num" style="color:var(--green)">'+money(p.amount)+'</div>'+
-      '<button class="iconbtn" data-act="del" data-kind="payment" data-id="'+p.id+'">حذف</button></div></div>';
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+
+      (t?callBtn(t)+waBtn(t,receiptText(p),"إيصال"):'')+
+      '<button class="iconbtn" data-act="del" data-kind="payment" data-id="'+p.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش دفعات لسه.</div>';
-  var t=totals();
-  var split=METHODS.map(function(m){return '<span class="pill">'+m+": "+money(t.byMethod[m]||0)+'</span>';}).join("");
-  return '<div class="card"><h2>الدفعات <span class="sub">'+money(t.collected)+'</span></h2>'+body+
+  var t2=totals();
+  var split=METHODS.map(function(m){return '<span class="pill">'+m+": "+money(t2.byMethod[m]||0)+'</span>';}).join("");
+  return '<div class="card"><h2>الدفعات <span class="sub">'+money(t2.collected)+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newPayment">＋ سجّل دفعة</button></div>'+
     '<div style="margin-top:10px">'+split+'</div></div>';
 }
@@ -304,11 +352,14 @@ function viewTraders(){
   var body=list.length?list.map(function(t){
     var st=traderStats(t.id);
     return '<div class="row"><div style="min-width:0"><div class="t">'+esc(t.name)+(t.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
-      '<div class="s">'+esc(t.phone||"مفيش تليفون")+' · '+st.orders+' أوردر · دفع '+money(st.paid)+'</div></div>'+
+      '<div class="s">'+(hasPhone(t)?esc(t.phone):"مفيش تليفون محفوظ")+' · '+st.orders+' أوردر · دفع '+money(st.paid)+'</div>'+
+      '<div class="s">'+(hasPhone(t)?'':'<span style="color:var(--red)">ضيف تليفون عشان الاتصال والواتساب يشتغلوا</span>')+'</div></div>'+
       '<div class="a"><div class="num" style="color:'+(st.balance>0.004?"var(--red)":"var(--green)")+'">'+money(st.balance)+'</div>'+
       '<div class="s">'+(st.balance>0.004?"عليه":"متظبط")+'</div>'+
-      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+
+      callBtn(t)+waBtn(t,statementText(t),"واتساب")+
       '<button class="iconbtn" data-act="newPayment" data-trader="'+t.id+'">دفعة</button>'+
+      '<button class="iconbtn" data-act="editTrader" data-id="'+t.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="trader" data-id="'+t.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">ضيف تجارك الأول.</div>';
   return '<div class="card"><h2>التجار <span class="sub">'+list.length+'</span></h2>'+body+
@@ -415,18 +466,24 @@ function optTraders(sel){return S.traders.map(function(t){return '<option value=
 function optMethods(sel){return METHODS.map(function(m){return '<option'+(m===sel?" selected":"")+'>'+m+'</option>';}).join("");}
 
 /* ---------- forms ---------- */
-function newTraderForm(preset){
-  openSheet('<h3>تاجر جديد<button data-close="1">×</button></h3>'+
-    '<label>اسم التاجر</label><input id="tName" value="'+esc(preset&&preset.name||"")+'" placeholder="مثال: محل النور">'+
-    '<label>تليفون الواتساب</label><input id="tPhone" inputmode="tel" value="'+esc(preset&&preset.phone||"")+'" placeholder="01xxxxxxxxx">'+
-    '<div class="hint">التليفون اللي هتتبعت عليه الفواتير. الأرقام اللي بتبدأ بـ 0 بتتحول لوحدها لـ 20.</div>'+
-    '<div class="actions"><button class="btn" id="tSave">احفظ التاجر</button></div>');
+function traderForm(existing){
+  var isEdit=!!existing;
+  openSheet('<h3>'+(isEdit?"تعديل التاجر":"تاجر جديد")+'<button data-close="1">×</button></h3>'+
+    '<label>اسم التاجر</label><input id="tName" value="'+esc(existing?existing.name:"")+'" placeholder="مثال: محل النور">'+
+    '<label>تليفون الواتساب</label><input id="tPhone" inputmode="tel" value="'+esc(existing?existing.phone:"")+'" placeholder="01xxxxxxxxx أو +201xxxxxxxxx">'+
+    '<div class="hint">ينفع تكتبه 01xxxxxxxxx أو +201xxxxxxxxx — بيتحول لوحده لصيغة واحدة (+201xxxxxxxxx) والاتصال والواتساب بيشتغلوا بيها.</div>'+
+    '<div class="actions"><button class="btn" id="tSave">'+(isEdit?"احفظ التعديل":"احفظ التاجر")+'</button></div>');
   $("#tSave").onclick=function(){
     var n=$("#tName").value.trim(); if(!n){alert("اكتب اسم التاجر");return;}
-    var t={id:uid(),name:n,phone:$("#tPhone").value.trim()};
-    S.traders.push(t);save();closeSheet();
+    var ph=normPhone($("#tPhone").value);
+    if($("#tPhone").value.trim()&&!ph){alert("التليفون مش مفهوم. اكتبه زي 01012345678");return;}
+    if(isEdit){existing.name=n;existing.phone=ph;}
+    else S.traders.push({id:uid(),name:n,phone:ph});
+    save();closeSheet();
   };
 }
+function newTraderForm(){traderForm(null);}
+function editTraderForm(id){var t=byId(S.traders,id);if(t)traderForm(t);}
 function newProductForm(){
   openSheet('<h3>منتج جديد<button data-close="1">×</button></h3>'+
     '<label>اسم المنتج</label><input id="npName" placeholder="مثال: Fresh Lady Iolite">'+
@@ -587,10 +644,11 @@ function showInvoice(id){
   var o=byId(S.orders,id); if(!o)return;
   var link=waLink(o), tr=byId(S.traders,o.traderId);
   openSheet('<h3>الفاتورة #'+o.no+'<button data-close="1">×</button></h3>'+
+    '<div class="hint" style="margin-top:0">'+esc(tr?tr.name:"")+(hasPhone(tr)?' · '+esc(tr.phone):' · مفيش تليفون محفوظ')+'</div>'+
     '<div class="invtext">'+esc(invoiceText(o))+'</div>'+
     (link?('<div class="actions"><a class="btn wa" href="'+link+'" target="_blank" rel="noopener">افتح واتساب وابعت الفاتورة</a></div>'):
       '<div class="hint">مفيش تليفون للتاجر «'+esc(tr?tr.name:"")+'». ضيفه من صفحة التجار.</div>')+
-    '<div class="actions"><button class="btn ghost" id="copyInv">انسخ نص الفاتورة</button></div>'+
+    '<div class="actions">'+(tr?callBtn(tr):'')+'<button class="btn ghost" id="copyInv">انسخ نص الفاتورة</button></div>'+
     '<div class="hint">لو الزرار مفتحش واتساب، انسخ النص وابعته بنفسك.</div>');
   $("#copyInv").onclick=function(){
     var t=invoiceText(o);
@@ -599,37 +657,225 @@ function showInvoice(id){
   };
 }
 
+/* ---------- encrypted vault: AES-GCM data key, PBKDF2 from PIN or recovery code ---------- */
+var ENC=null, DATAKEY=null, vaultMode=null, pinBuf="", pinFirst="", attempts=0, lockUntil=0;
+var idleAt=Date.now(), hiddenAt=0, recShown="", afterPin=null, pendingImport=null, importMode=false, IDLE_MS=5*60*1000, HIDDEN_MS=2*60*1000;
+
+function b64(buf){var b=new Uint8Array(buf),out="";for(var i=0;i<b.length;i++)out+=String.fromCharCode(b[i]);return btoa(out);}
+function unb64(str){var bin=atob(str),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a;}
+function randB64(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return b64(a);}
+async function deriveKek(secret,saltB64,iters){
+  var km=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:unb64(saltB64),iterations:iters||KDF_ITERS,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function wrapRaw(kek,raw){var iv=crypto.getRandomValues(new Uint8Array(12));var ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},kek,raw);return {iv:b64(iv),ct:b64(ct)};}
+async function unwrapRaw(kek,w){return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(w.iv)},kek,unb64(w.ct)));}
+async function encStr(key,text){var iv=crypto.getRandomValues(new Uint8Array(12));var ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(text));return {iv:b64(iv),ct:b64(ct)};}
+async function decStr(key,blob){var pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(blob.iv)},key,unb64(blob.ct));return new TextDecoder().decode(pt);}
+var RC_ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function makeRecovery(){var a=new Uint8Array(24);crypto.getRandomValues(a);var out="";for(var i=0;i<a.length;i++)out+=RC_ALPHABET[a[i]%RC_ALPHABET.length];return out.replace(/(.{4})(?=.)/g,"$1-");}
+function cleanCode(c){return String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"");}
+
+async function persist(){
+  ENC.data=await encStr(DATAKEY,JSON.stringify(S));
+  localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
+}
+var saveChain=Promise.resolve();
+function save(){
+  if(!DATAKEY)return saveChain;
+  var snap=JSON.stringify(S);
+  saveChain=saveChain.then(async function(){
+    ENC.data=await encStr(DATAKEY,snap);
+    localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
+  }).catch(function(e){alert("مش قادر أحفظ على الجهاز: "+(e&&e.message||e));});
+  render();
+  return saveChain;
+}
+
+async function createVault(pin,initial){
+  DATAKEY=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+  var raw=new Uint8Array(await crypto.subtle.exportKey("raw",DATAKEY));
+  var salt=randB64(16),kek=await deriveKek(pin,salt),w=await wrapRaw(kek,raw);
+  var code=makeRecovery(),rsalt=randB64(16),rkek=await deriveKek(code,rsalt),rw=await wrapRaw(rkek,raw);
+  ENC={v:2,kdf:{iters:KDF_ITERS},pin:{salt:salt,iv:w.iv,ct:w.ct},rec:{salt:rsalt,iv:rw.iv,ct:rw.ct},data:null,createdAt:todayISO()};
+  S=initial; await persist();
+  return code;
+}
+async function rewrapPin(pin){
+  var raw=new Uint8Array(await crypto.subtle.exportKey("raw",DATAKEY));
+  var salt=randB64(16),kek=await deriveKek(pin,salt),w=await wrapRaw(kek,raw);
+  ENC.pin={salt:salt,iv:w.iv,ct:w.ct};
+  await persist();
+}
+async function openWith(kind,secret){
+  var w=ENC[kind];
+  var kek=await deriveKek(secret,w.salt,ENC.kdf&&ENC.kdf.iters);
+  var raw=await unwrapRaw(kek,w);
+  var dk=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+  var pt=await decStr(dk,ENC.data);
+  DATAKEY=dk; S=JSON.parse(pt);
+  if(S.traders)S.traders.forEach(function(t){if(t.phone)t.phone=normPhone(t.phone);});
+  return true;
+}
+
+function padMarkup(){
+  return '<div class="dots" id="lockDots">'+[0,1,2,3,4,5].map(function(){return "<span></span>";}).join("")+'</div>'+
+    '<div class="pad" id="lockPad">'+
+    '<button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>'+
+    '<button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>'+
+    '<button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>'+
+    '<button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok">✓</button></div>';
+}
+function renderDots(){var d=$("#lockDots");if(d)d.innerHTML=[0,1,2,3,4,5].map(function(i){return '<span'+(i<pinBuf.length?' class="on"':'')+'></span>';}).join("");}
+function vaultMsg(t){var m=$("#lockMsg");if(m)m.textContent=t;}
+function showVault(mode,msg){
+  vaultMode=mode; pinBuf=""; $("#vault").classList.remove("hidden");
+  var v=$("#vault");
+  if(mode==="setup"||mode==="unlock"||mode==="newpin"){
+    var title=mode==="setup"?"اعمل PIN من 6 أرقام":(mode==="newpin"?"PIN جديد من 6 أرقام":"اكتب الـ PIN");
+    v.innerHTML='<div class="lockbox" id="lockBox"><h2>حسابات Lens Aura</h2><div class="msg" id="lockMsg">'+(msg||title)+'</div>'+
+      padMarkup()+
+      (mode==="setup"?'<div class="hint" style="color:#C9CFDB;margin-top:12px">البيانات بتتشفّر بالكامل. لو نسيت الـ PIN وكود الاسترجاع، مفيش استرجاع خالص.</div>':'')+
+      (mode==="unlock"?'<button class="link" id="forgotBtn">نسيت الـ PIN؟</button>':'')+
+      '</div>';
+    bindPad();
+    if(mode==="unlock"&&$("#forgotBtn"))$("#forgotBtn").onclick=function(){showVault("recovery","اكتب كود الاسترجاع");};
+  } else if(mode==="code"){
+    v.innerHTML='<div class="lockbox" style="max-width:360px"><h2>كود الاسترجاع</h2>'+
+      '<div class="msg" style="color:#fff">ده الكود اللي هيفتح بياناتك لو نسيت الـ PIN. احفظه في iCloud أو مدير باسوردات — هيتعرض مرة واحدة بس.</div>'+
+      '<div style="background:rgba(255,255,255,.12);border-radius:12px;padding:14px;font-size:15px;letter-spacing:1px;word-break:break-all;margin-bottom:12px" id="rcText">'+recShown+'</div>'+
+      '<div class="actions"><button class="btn gold" id="rcCopy">انسخ الكود</button><button class="btn ghost" id="rcShare">شارك/احفظ</button></div>'+
+      '<div class="hint" style="color:#FFD9D2;margin-top:12px">لو ضاع الكود والـ PIN، البيانات مش هتترجع — مفيش استرجاع.</div>'+
+      '<div class="actions"><button class="btn" id="rcDone">حفظته — كمّل</button></div></div>';
+    $("#rcCopy").onclick=function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(recShown).then(function(){alert("اتنسخ ✓");},function(){alert(recShown);});else alert(recShown);};
+    $("#rcShare").onclick=function(){var txt="كود استرجاع حسابات Lens Aura: "+recShown;if(navigator.share)navigator.share({title:"كود الاسترجاع",text:txt}).catch(function(){});else{alert(recShown);}};
+    $("#rcDone").onclick=function(){enterApp();};
+  } else if(mode==="recovery"){
+    v.innerHTML='<div class="lockbox" style="max-width:360px"><h2>كود الاسترجاع</h2>'+
+      '<div class="msg" style="color:#fff">'+(msg||"اكتب كود الاسترجاع اللي حفظته")+'</div>'+
+      '<input id="rcInput" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" style="text-align:center;letter-spacing:1px;font-family:ui-monospace,monospace" autocapitalize="characters">'+
+      '<div class="actions"><button class="btn gold" id="rcGo">افتح</button></div>'+
+      '<div class="hint" style="color:#C9CFDB;margin-top:10px">لو الكود مش معاك، مفيش طريقة تانية تفتح بيها البيانات.</div></div>';
+    $("#rcGo").onclick=async function(){
+      var code=cleanCode($("#rcInput").value);
+      if(code.length<16){alert("الكود ناقص");return;}
+      try{
+        await openWith("rec",code);
+        if(importMode){var d=S;importMode=false;pendingImport=null;afterPin=async function(pin){recShown=await createVault(pin,d);showVault("code");};}
+        else afterPin=async function(pin){await rewrapPin(pin);enterApp();alert("اتعمل PIN جديد ✓");};
+        showVault("newpin","تمام — اعمل PIN جديد");
+      }catch(e){alert("الكود غلط");}
+    };
+  }
+}
+function bindPad(){
+  $("#lockPad").onclick=async function(e){
+    var k=e.target.getAttribute&&e.target.getAttribute("data-k"); if(!k)return;
+    if(Date.now()<lockUntil)return;
+    if(k==="del"){pinBuf=pinBuf.slice(0,-1);renderDots();return;}
+    if(k==="ok"){if(pinBuf.length===PIN_LEN)submitPin();return;}
+    if(pinBuf.length<PIN_LEN){pinBuf+=k;renderDots();if(pinBuf.length===PIN_LEN)setTimeout(submitPin,120);}
+  };
+}
+async function submitPin(){
+  var code=pinBuf; pinBuf=""; renderDots();
+  var box=$("#lockBox");
+  if(vaultMode==="setup"||vaultMode==="newpin"){
+    if(!pinFirst){pinFirst=code;vaultMsg("اكتبه تاني للتأكيد");return;}
+    if(pinFirst!==code){pinFirst="";vaultMsg("مش زي الأول — ابدأ من جديد");return;}
+    pinFirst="";
+    try{
+      if(afterPin){var fn=afterPin;afterPin=null;await fn(code);}
+      else {recShown=await createVault(code,seed());showVault("code");}
+    }catch(e){alert("حصلت مشكلة في التشفير: "+(e&&e.message||e));}
+    return;
+  }
+  try{
+    await openWith("pin",code);
+    if(importMode){var d=S; importMode=false; pendingImport=null;
+      afterPin=async function(pin){recShown=await createVault(pin,d);showVault("code");};
+      showVault("newpin","النسخة اتفتحت — اعمل PIN جديد للموبايل ده"); return;}
+    enterApp();
+  }catch(e){
+    attempts++; if(box){box.classList.add("shake");setTimeout(function(){box.classList.remove("shake");},330);}
+    if(attempts>=5){var wait=Math.min(30*Math.pow(2,attempts-5),300);lockUntil=Date.now()+wait*1000;vaultMsg("محاولات كتير — استنى "+wait+" ثانية");}
+    else vaultMsg("PIN غلط — جرّب تاني ("+attempts+"/5)");
+  }
+}
+function enterApp(){
+  $("#vault").classList.add("hidden"); vaultMode=null; idleAt=Date.now();
+  render(); maybePromptBackup();
+}
+function lockApp(){
+  if(!DATAKEY)return;
+  DATAKEY=null; S=null; closeSheet();
+  $("#view").innerHTML="";
+  showVault("unlock","اكتب الـ PIN");
+}
+function checkIdle(){ if(!vaultMode && DATAKEY && Date.now()-idleAt>IDLE_MS) lockApp(); }
+function initVault(){
+  ["pointerdown","keydown","touchstart","input"].forEach(function(ev){
+    document.addEventListener(ev,function(){if(!vaultMode)idleAt=Date.now();},{passive:true});
+  });
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){hiddenAt=Date.now();}
+    else if(hiddenAt&&Date.now()-hiddenAt>HIDDEN_MS){hiddenAt=0;if(DATAKEY)lockApp();}
+  });
+  setInterval(checkIdle,20000);
+}
+async function boot(){
+  initVault();
+  try{var raw=localStorage.getItem(STORE_KEY);if(raw)ENC=JSON.parse(raw);}catch(e){ENC=null;}
+  if(ENC&&ENC.v===2&&ENC.pin&&ENC.data){showVault("unlock","اكتب الـ PIN");}
+  else{showVault("setup");}
+}
+
 /* ---------- backup ---------- */
-function exportData(){
-  var payload=JSON.stringify({app:"lens-aura-hesabat",version:APP,exportedAt:new Date().toISOString(),data:S},null,2);
-  var name="lens-aura-hesabat-"+todayISO()+".json";
-  var file;
-  try{ file=new File([payload],name,{type:"application/json"}); }catch(e){ file=null; }
-  function done(){S.lastBackup=todayISO();save();alert("تم حفظ نسخة احتياطية ✓");}
+
+function backupOverdue(){var ds=daysSince(S.lastBackup);return S.lastBackup===null||ds===null||ds>=7;}
+function lastBackupText(){var ds=daysSince(S.lastBackup);return S.lastBackup?("من "+ds+" يوم ("+dmy(S.lastBackup)+")"):"لسه معملتش نسخة";}
+function maybePromptBackup(){
+  if(promptShown||promptDismissed)return;
+  if(!backupOverdue())return;
+  promptShown=true;
+  openSheet('<h3>النسخة الأسبوعية<button data-act="backupLater">×</button></h3>'+
+    '<div class="hint">مر أسبوع (أو أكتر) على آخر نسخة احتياطية. البيانات محفوظة على الموبايل بس — لو مسحت التطبيق أو بيانات المتصفح، بتروح.</div>'+
+    '<div class="line" style="margin-top:10px"><span class="lbl">آخر نسخة</span><span class="val">'+lastBackupText()+'</span></div>'+
+    '<div class="actions"><button class="btn gold" data-act="backupNow">احفظ نسخة دلوقتي</button></div>'+
+    '<div class="hint">هيفتح شيت المشاركة: Save to Files → iCloud Drive → احفظ.</div>'+
+    '<div class="actions"><button class="btn ghost" data-act="backupLater">لاحقًا</button></div>');
+}
+async function exportData(onDone){
+  await save();
+  var payload=JSON.stringify({app:"lens-aura-hesabat",encrypted:true,version:2,exportedAt:new Date().toISOString(),vault:ENC},null,2);
+  var name="lens-aura-hesabat-encrypted-"+todayISO()+".json";
+  var file=null;
+  try{file=new File([payload],name,{type:"application/json"});}catch(e){}
+  function done(){S.lastBackup=todayISO();save();if(onDone)onDone();else alert("اتحفظت نسخة مشفرة ✓ — بتتفتح بالـ PIN أو بكود الاسترجاع.");}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
     navigator.share({files:[file],title:name}).then(done).catch(function(err){
       if(err&&err.name==="AbortError")return;
-      fallback(); done();
+      fallback();done();
     });
   } else { fallback(); done(); }
   function fallback(){
     var url=URL.createObjectURL(new Blob([payload],{type:"application/json"}));
-    var a=document.createElement("a"); a.href=url; a.download=name;
-    document.body.appendChild(a); a.click();
-    setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1500);
+    var a2=document.createElement("a"); a2.href=url; a2.download=name;
+    document.body.appendChild(a2); a2.click();
+    setTimeout(function(){URL.revokeObjectURL(url);a2.remove();},1500);
   }
 }
 function importData(file){
   var r=new FileReader();
   r.onload=function(){
     try{
-      var obj=JSON.parse(r.result), d=obj&&obj.data?obj.data:obj;
-      if(!d||!d.version||!Array.isArray(d.products)||!Array.isArray(d.orders))throw new Error("الملف مش نسخة من التطبيق");
-      if(!confirm("هيتم استبدال كل البيانات الحالية بالنسخة اللي في الملف. متأكد؟"))return;
-      S=d;
-      ["traders","purchases","payments","ads","expenses"].forEach(function(k){if(!Array.isArray(S[k]))S[k]=[];});
-      if(!S.nextNo)S.nextNo=1001;
-      save();alert("تم استرجاع النسخة ✓");
+      var obj=JSON.parse(r.result);
+      var v=obj&&obj.vault?obj.vault:obj;
+      if(!v||v.v!==2||!v.pin||!v.data)throw new Error("الملف مش نسخة مشفرة من التطبيق");
+      if(!confirm("هيتم استبدال البيانات الحالية بالنسخة اللي في الملف. تكمل؟"))return;
+      pendingImport=v; importMode=true; ENC=v;
+      closeSheet();
+      showVault("unlock","اكتب PIN النسخة الاحتياطية");
     }catch(e){alert("الملف مش سليم: "+(e&&e.message||e));}
   };
   r.readAsText(file);
@@ -642,6 +888,7 @@ function openMenu(){
     '<button class="menuItem" data-goto="ads"><span>الإعلانات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="expenses"><span>المصاريف (شحن وغيره)</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="backup"><span>نسخة احتياطية</span><span>›</span></button>'+
+    '<button class="menuItem" data-act="lockSettings"><span>قفل التطبيق (كود)</span><span>›</span></button>'+
     '<div class="hint">البيانات على الجهاز ده بس. خد نسخة كل أسبوع واحفظها في iCloud.</div>');
 }
 
@@ -663,10 +910,15 @@ document.addEventListener("click",function(e){
   else if(act==="newAd")newAdForm();
   else if(act==="newExpense")newExpenseForm();
   else if(act==="newTrader")newTraderForm();
+  else if(act==="editTrader")editTraderForm(a.getAttribute("data-id"));
+  else if(act==="needPhone"){alert("مفيش تليفون محفوظ للتاجر. ضيفه الأول.");editTraderForm(a.getAttribute("data-id"));}
   else if(act==="newProduct")newProductForm();
   else if(act==="invoice")showInvoice(a.getAttribute("data-id"));
   else if(act==="backup"){VIEW="backup";render();}
   else if(act==="export")exportData();
+  else if(act==="backupNow")exportData(function(){closeSheet();render();alert("تم حفظ نسخة احتياطية ✓");});
+  else if(act==="backupLater"){promptDismissed=true;closeSheet();render();}
+  else if(act==="lockSettings")lockSettings();
   else if(act==="importBtn"){var f=$("#impFile");if(f)f.click();}
   else if(act==="delExamples")delExamples();
   else if(act==="wipe")wipe();
@@ -709,12 +961,15 @@ function wipe(){
 }
 
 /* ---------- boot ---------- */
-S=load();
-render();
+boot();
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
 window.__APP={get S(){return S;},totals:totals,orderTotal:orderTotal,productStats:productStats,traderStats:traderStats,
-  invoiceText:invoiceText,waLink:waLink,exportData:exportData,importData:importData,render:render,seed:seed,KEY:KEY,
-  setView:function(v){VIEW=v;render();}};
+  invoiceText:invoiceText,waLink:waLink,exportData:exportData,importData:importData,render:render,seed:seed,
+  setView:function(v){VIEW=v;render();},
+  vault:{mode:function(){return vaultMode;},code:function(){return recShown;},
+         lock:lockApp,enter:enterApp,age:function(ms){idleAt=Date.now()-ms;},checkIdle:checkIdle,
+         storage:function(){return localStorage.getItem(STORE_KEY);},
+         raw:function(){return ENC;},_create:createVault,_open:openWith,_save:persist}};
 })();
 </script>
 </body>
