@@ -783,11 +783,14 @@ function costPill(st,kind){
 function viewStock(){
   var t=totals();
   var list=S.products.filter(function(x){return !x.archived;}).slice().sort(function(a,b){return a.name.localeCompare(b.name,"ar");});
+  var arch=S.products.filter(function(x){return x.archived;}).slice().sort(function(a,b){return a.name.localeCompare(b.name,"ar");});
   var body=list.length?list.map(function(p){
     var st=productStats(p.id);
     var adjP=st.adjP||0, adjW=st.adjW||0;
     var provenance='اتجاب '+qn(st.pQty+st.wQty)+' · اتباع '+qn(st.soldP+st.soldW)+(adjP+adjW?' · تعديل '+qn(adjP+adjW):'');
-    return '<div class="row"><div style="min-width:0"><div class="t"><button class="link" data-act="productView" data-id="'+p.id+'">'+esc(p.name)+'</button>'+(p.ex?'<span class="tag ex">مثال</span>':'')+(p.archived?'<span class="tag bad">مؤرشف</span>':'')+'</div>'+
+    var movedTot=st.pQty+st.wQty+st.soldP+st.soldW;
+    var soldOut=(st.keepP+st.keepW)<=0.004&&movedTot>0;
+    return '<div class="row"><div style="min-width:0"><div class="t"><button class="link" data-act="productView" data-id="'+p.id+'">'+esc(p.name)+'</button>'+(p.ex?'<span class="tag ex">مثال</span>':'')+(p.archived?'<span class="tag bad">مؤرشف</span>':(soldOut?'<span class="tag">خلصان</span>':''))+'</div>'+
       (st.shortP+st.shortW>0.004?'<div class="s" style="color:var(--red);font-weight:700">ناقص '+qn(st.shortP+st.shortW)+' علبة — اتباع أكتر ما اتجاب</div>':'')+
       '<div style="margin-top:4px"><span class="pill'+(st.remP<-0.004?" bad":"")+'">بلانو: '+qn(st.remP)+'</span><span class="pill'+(st.remW<-0.004?" bad":"")+'">باورد: '+qn(st.remW)+'</span><span class="pill muted">'+provenance+'</span></div>'+
       '<div style="margin-top:2px">'+costPill(st,"p")+costPill(st,"w")+'</div>'+
@@ -808,8 +811,13 @@ function viewStock(){
     '<div class="hint" style="margin-top:0">البضاعة بس: كل منتج وكام علبة باقية وقيمتها وتكلفتها. اتجاب '+qn(movedIn)+' علبة · اتباع '+qn(movedOut)+(adj?' · تعديل '+qn(adj):'')+'.</div>'+
     (shownShort?'<div class="hint" style="color:var(--red);font-weight:700">في '+qn(shownShort)+' منتج اتباع أكتر ما اتجاب ('+qn(shownShortQty)+' علبة ناقصة). الناقص مش محسوب في قيمة المخزون — لو ده مش صح، سجّل المشترى الناقص.</div>':'')+
     (body||'<div class="empty">ضيف منتجاتك الأول.</div>')+
+    (arch.length?'<div class="txh" style="margin-top:14px">مؤرشف (مخفي عن القايمة، مش متمسوح) · '+qn(arch.length)+' منتج · '+money(t.stockArchived)+'</div>'+
+      arch.map(function(p){var sa=productStats(p.id);
+        return '<div class="row"><div style="min-width:0"><div class="t"><button class="link" data-act="productView" data-id="'+p.id+'">'+esc(p.name)+'</button>'+(p.ex?'<span class="tag ex">مثال</span>':'')+'<span class="tag bad">مؤرشف</span></div>'+
+        '<div class="s">متبقي '+qn(sa.keepP+sa.keepW)+' علبة · اتباع '+qn(sa.soldP+sa.soldW)+(sa.shortP+sa.shortW>0.004?' · ناقص '+qn(sa.shortP+sa.shortW)+' علبة':'')+'</div></div>'+
+        '<div class="a"><button class="iconbtn" data-act="unarchive" data-id="'+p.id+'">رجّعه للمخزون</button></div></div>';}).join('')
+      :'')+
     '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
-    (t.archivedCount?'<div class="line"><span class="lbl">مؤرشف (مش في القايمة)</span><span class="val">'+qn(t.archivedCount)+' منتج · '+money(t.stockArchived)+(t.shortQty-shownShortQty>0.004?' · ناقص '+qn(t.shortQty-shownShortQty)+' علبة':'')+'</span></div>':'')+
     '<div class="hint">دوس على اسم أي منتج تشوف جبته من مين واتباع لمين.</div>'+
     '<div class="hint">التكلفة اللي بتكتبها هي الثابتة — بتتحسب في الربح وقيمة المخزون ومش بتتغير مع أسعار المشتريات. المنتج اللي من غير تكلفة مكتوبة بنحسبه بمتوسط مشترياتك.</div>'+
     '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
@@ -2065,6 +2073,7 @@ document.addEventListener("click",function(e){
   else if(act==="needPhone"){alert("مفيش تليفون محفوظ للتاجر. ضيفه الأول.");editTraderForm(a.getAttribute("data-id"));}
   else if(act==="newProduct")newProductForm();
   else if(act==="editProduct")editProductForm(a.getAttribute("data-id"));
+  else if(act==="unarchive"){var prr=byId(S.products,a.getAttribute("data-id"));if(prr){prr.archived=false;clearEx(prr);save();render();}}
   else if(act==="adjustStock")adjustStockForm(a.getAttribute("data-id"));
   else if(act==="newAdjust"){if(!S.products.length){alert("ضيف منتج الأول");return newProductForm();}adjustStockForm(S.products[0].id);}
   else if(act==="invoice")showInvoice(a.getAttribute("data-id"));
