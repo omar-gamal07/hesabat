@@ -122,6 +122,16 @@ details.card[open]>summary::after{transform:rotate(-90deg)}
 .gsrow:last-child{border-bottom:0}
 .gsrow .t{font-size:14.5px;font-weight:700}
 .gsrow .s{font-size:12px;color:var(--muted)}
+.cmp{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.15fr;gap:6px 8px;font-size:12.5px;align-items:baseline}
+.cmp .h{font-weight:800;color:var(--muted);font-size:11px}
+.cmp .lbl{font-weight:700;color:var(--text)}
+.cmp .v{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+.cmp .d{text-align:left;font-weight:800;direction:ltr;font-size:11.5px}
+.cmp .d.pos{color:var(--green)}
+.cmp .d.neg{color:var(--red)}
+.cmp .d.flat{color:var(--muted)}
+.tplist .row{border-bottom:1px solid var(--line)}
+.tplist .row:last-child{border-bottom:0}
 .warnbox{background:#FFF7E6;border:1px solid #F0D9A8;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px;color:#6B4E12;line-height:1.6}
 .warnbox b{display:block;margin-bottom:4px;color:#8A5B00}
 .warnbox .wline{margin-top:4px}
@@ -462,14 +472,15 @@ function secRow(label){return '<div class="line" style="background:'+"#1F2A44"+'
 function monthKey(d){return String(d||todayISO()).slice(0,7);}
 function monthStats(ym){
   function inM(d){return String(d||"").slice(0,7)===ym;}
-  var r={ym:ym,sales:0,cogs:0,ads:0,shipping:0,otherExp:0,collected:0,orders:0,byMethod:{},topT:{},topP:{},cashIn:0,cashOut:0,cashPurchases:0,supPaid:0};
+  var r={ym:ym,sales:0,cogs:0,ads:0,shipping:0,otherExp:0,collected:0,orders:0,byMethod:{},topT:{},topP:{},topQ:{},cashIn:0,cashOut:0,cashPurchases:0,supPaid:0};
   METHODS.forEach(function(m){r.byMethod[m]=0;});
   S.orders.forEach(function(o){ if(!isDone(o)||!inM(o.date))return;
     var tot=orderTotal(o); r.sales+=tot; r.orders++;
     (o.lines||[]).forEach(function(l){
       var st=productStats(l.productId);
       r.cogs+=(l.kind==="power"?st.costW:st.costP)*num(l.qty);
-      var pn=prodName(l.productId); r.topP[pn]=(r.topP[pn]||0)+num(l.qty)*num(l.price);});
+      var pn=prodName(l.productId); r.topP[pn]=(r.topP[pn]||0)+num(l.qty)*num(l.price);
+      r.topQ[pn]=(r.topQ[pn]||0)+num(l.qty);});
     var tn=traderName(o.traderId); r.topT[tn]=(r.topT[tn]||0)+tot;
   });
   S.payments.forEach(function(p){ if(!inM(p.date))return;
@@ -507,9 +518,37 @@ function viewReports(){
   h+='<div class="card"><h2>التحصيل بالطريقة</h2>';
   METHODS.forEach(function(m){h+=lineRow("— "+m,money(r.byMethod[m]||0),"sub");});
   h+='<div class="hint">الشهر ده: '+money(r.collected)+' · الشهر اللي فات: '+money(pv.collected)+'</div></div>';
-  var tp=topOf(r.topT,3), tpr=topOf(r.topP,3);
+  var tp=topOf(r.topT,3);
   h+='<div class="card"><h2>أكبر العملاء (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
-  h+='<div class="card"><h2>أعلى المنتجات (الشهر)</h2>'+(tpr.length?tpr.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
+  // مقارنة بالشهر اللي فات
+  function dcell(a,b,inv){
+    var d=a-b;
+    if(Math.abs(d)<0.005)return '<span class="d flat">زي اللي فات</span>';
+    var pct=b?Math.abs(d/b*100):0;
+    var good=inv?d<0:d>0;
+    return '<span class="d '+(good?"pos":"neg")+'">'+(d>0?"+":"−")+money(Math.abs(d))+(b?' ('+pct.toFixed(0)+'%)':'')+'</span>';
+  }
+  var cmpH='<div class="card"><h2>مقارنة بالشهر اللي فات <span class="sub">'+prevMonth(ym)+'</span></h2>'+
+    '<div class="cmp"><span class="h">البند</span><span class="h" style="text-align:left">'+ym+'</span><span class="h" style="text-align:left">'+prevMonth(ym)+'</span><span class="h" style="text-align:left">الفرق</span></div>'+
+    '<div class="cmp"><span class="lbl">المبيعات</span><span class="v">'+money(r.sales)+'</span><span class="v">'+money(pv.sales)+'</span>'+dcell(r.sales,pv.sales)+'</div>'+
+    '<div class="cmp"><span class="lbl">تكلفة البضاعة</span><span class="v">'+money(r.cogs)+'</span><span class="v">'+money(pv.cogs)+'</span>'+dcell(r.cogs,pv.cogs,true)+'</div>'+
+    '<div class="cmp"><span class="lbl">الإعلانات</span><span class="v">'+money(r.ads)+'</span><span class="v">'+money(pv.ads)+'</span>'+dcell(r.ads,pv.ads,true)+'</div>'+
+    '<div class="cmp"><span class="lbl">الشحن والمصاريف</span><span class="v">'+money(r.shipping+r.otherExp)+'</span><span class="v">'+money(pv.shipping+pv.otherExp)+'</span>'+dcell(r.shipping+r.otherExp,pv.shipping+pv.otherExp,true)+'</div>'+
+    '<div class="cmp"><span class="lbl">الربح الصافي</span><span class="v">'+money(r.net)+'</span><span class="v">'+money(pv.net)+'</span>'+dcell(r.net,pv.net)+'</div>'+
+    '<div class="cmp"><span class="lbl">عدد الأوردرات</span><span class="v">'+qn(r.orders)+'</span><span class="v">'+qn(pv.orders)+'</span>'+dcell(r.orders,pv.orders)+'</div>'+
+    '</div>';
+  // أعلى 10 منتجات بالمبيع (عدد العلب)
+  var q=[];
+  Object.keys(r.topQ).forEach(function(k){q.push({k:k,qty:r.topQ[k],val:r.topP[k]||0});});
+  q.sort(function(a,b){return b.qty-a.qty||b.val-a.val;});
+  q=q.slice(0,10);
+  var topH='<div class="card"><h2>أعلى 10 منتجات <span class="sub">بعدد العلب المبيعة</span></h2>'+
+    (q.length?('<div class="tplist">'+q.map(function(x,i){
+      return '<div class="row"><div style="min-width:0"><div class="t">'+(i+1)+'. '+esc(x.k)+'</div><div class="s">'+money(x.val)+'</div></div>'+
+        '<div class="a"><div class="num">'+qn(x.qty)+' علبة</div><div class="s">اتباع</div></div></div>';
+    }).join("")+'</div>'):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+
+    '<div class="hint">الترتيب بعدد العلب. الرقم الصغير تحت الاسم = قيمة مبيعاته بالجنيه.</div></div>';
+  h+=cmpH+topH;
   h+='<div class="card"><h2>الفلوس في الشهر</h2>'+
     lineRow("دخل",money(r.cashIn))+
     lineRow("− مشتريات كاش",money(r.cashPurchases))+
