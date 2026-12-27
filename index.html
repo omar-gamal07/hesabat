@@ -1041,7 +1041,7 @@ function render(){
   if(VIEW==="home")v.innerHTML=viewHome();
   else if(VIEW==="orders")v.innerHTML=viewOrders();
   else if(VIEW==="payments")v.innerHTML=viewPayments();
-  else if(VIEW==="transactions")v.innerHTML=viewTx();
+  else if(VIEW==="transactions"){v.innerHTML=viewTx();txApply();}
   else if(VIEW==="traders")v.innerHTML=viewTraders();
   else if(VIEW==="stock")v.innerHTML=viewStock();
   else if(VIEW==="purchases")v.innerHTML=viewPurchases();
@@ -1996,6 +1996,13 @@ function lockApp(){
   showVault("unlock");
 }
 function checkIdle(){ if(!vaultMode && DATAKEY && Date.now()-idleAt>IDLE_MS) lockApp(); }
+function refreshScreen(){
+  if(!DATAKEY||!S||vaultMode)return;
+  var sh=document.getElementById("sheet");
+  if(sh&&!sh.classList.contains("hidden")){ if(SYNC.on&&!SYNC.busy)syncNow(); return; }
+  var y=window.pageYOffset; render(); window.scrollTo(0,y);
+  if(SYNC.on&&!SYNC.busy)syncNow();
+}
 function initVault(){
   ["pointerdown","keydown","touchstart","input"].forEach(function(ev){
     document.addEventListener(ev,function(){if(!vaultMode)idleAt=Date.now();},{passive:true});
@@ -2003,6 +2010,18 @@ function initVault(){
   document.addEventListener("visibilitychange",function(){
     if(document.hidden){hiddenAt=Date.now();}
     else if(hiddenAt&&Date.now()-hiddenAt>HIDDEN_MS){hiddenAt=0;if(DATAKEY)lockApp();}
+    else refreshScreen();
+  });
+  window.addEventListener("pageshow",function(){refreshScreen();});
+  window.addEventListener("storage",function(e){
+    if(!DATAKEY||!e||e.key!==STORE_KEY||!e.newValue)return;
+    try{
+      var raw=JSON.parse(e.newValue);
+      if(!raw||!raw.data)return;
+      decStr(DATAKEY,raw.data).then(function(pt){
+        S=normState(JSON.parse(pt)); ENC=raw; refreshScreen();
+      }).catch(function(){});
+    }catch(err){}
   });
   setInterval(checkIdle,20000);
 }
