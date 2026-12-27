@@ -332,8 +332,9 @@ function totals(){
   S.products.forEach(function(p){var st=productStats(p.id);t.cogs+=st.cogs;
     if(p.archived){t.stockArchived+=st.value;t.archivedCount++;} else t.stock+=st.value;
     if(st.shortP+st.shortW>0.004){t.shortCount++;t.shortQty+=st.shortP+st.shortW;}
-    if(st.basisP==="manual")t.prodManual++; else if(st.basisP==="purchases")t.prodPurchase++; else t.prodNoCost++;
-    if(st.basisW==="manual")t.prodManual++; else if(st.basisW==="purchases")t.prodPurchase++; else t.prodNoCost++;});
+    var movedP=st.pQty+st.soldP, movedW=st.wQty+st.soldW;
+    if(st.basisP==="manual")t.prodManual++; else if(st.basisP==="purchases")t.prodPurchase++; else if(movedP>0)t.prodNoCost++;
+    if(st.basisW==="manual")t.prodManual++; else if(st.basisW==="purchases")t.prodPurchase++; else if(movedW>0)t.prodNoCost++;});
   S.ads.forEach(function(a){t.ads+=num(a.amount);});
   S.expenses.forEach(function(e){ if(e.type==="شحن")t.shipping+=num(e.amount); else t.otherExp+=num(e.amount); });
   S.payments.forEach(function(p){t.collected+=num(p.amount);
