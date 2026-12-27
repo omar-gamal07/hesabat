@@ -541,11 +541,11 @@ function viewHome(){
   '</div>';
   h+='<div class="grid2">'+
     '<div class="stat"><div class="k">كاش في إيدك</div><div class="v">'+money(t.cash)+'</div></div>'+
-    '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.supOwedGross,true).txt+'</div><div class="s">متأخر: '+money(t.supOverdue)+(supLateN?' · '+supLateN+' مورد':'')+'</div></div>'+
-    '<div class="stat lk"><div class="k">ليك — عند العملاء</div><div class="v">'+signedMoney(t.receivable,false).txt+'</div><div class="s">متأخر: '+money(t.overdue)+(lateN?' · '+lateN+' عميل':'')+'</div></div>'+
+    '<div class="stat al" data-goto="debts"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.supOwedGross,true).txt+'</div><div class="s">متأخر: '+money(t.supOverdue)+(supLateN?' · '+supLateN+' مورد':'')+'</div></div>'+
+    '<div class="stat lk" data-goto="debts"><div class="k">ليك — عند العملاء</div><div class="v">'+signedMoney(t.receivable,false).txt+'</div><div class="s">متأخر: '+money(t.overdue)+(lateN?' · '+lateN+' عميل':'')+'</div></div>'+
     '<div class="stat"><div class="k">الربح الصافي</div><div class="v '+(t.net<0?"neg":"pos")+'">'+money(t.net)+'</div><div class="s">هامش '+(t.margin*100).toFixed(1)+'%</div></div>'+
   '</div>'+
-  '<div class="hint" style="margin:8px 2px 12px">«ليك» عند العملاء و«عليك» للموردين — رقمين منفصلين.</div>';
+  '<div class="hint" style="margin:8px 2px 12px">«ليك» عند العملاء و«عليك» للموردين — رقمين منفصلين. دوس على أي منهم تشوف مين متأخر وقد إيه.</div>';
   h+='<details class="card"'+(plOpen?' open':'')+'><summary>الربح خطوة خطوة</summary>'+
     '<div style="margin-top:8px">'+
     lineRow("إجمالي المبيعات",money(t.revenue))+
@@ -876,6 +876,82 @@ function simpleList(title,list,renderOne,addAct,addLabel){
   return '<div class="card"><h2>'+title+' <span class="sub">'+list.length+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="'+addAct+'">＋ '+addLabel+'</button></div></div>';
 }
+/* ---------- أعمار الديون ---------- */
+function waMsg(phone,text){
+  var ph=waPhone(phone);
+  if(!ph)return "";
+  return "https://wa.me/"+ph+"?text="+encodeURIComponent(text);
+}
+function traderAging(){
+  var out=[];
+  S.traders.forEach(function(tr){
+    var l=traderLedger(tr.id), over=0, oldest="", maxLate=0, refs=[];
+    l.rows.forEach(function(r){
+      if(r.left<=0.004||!r.due||!(r.late>0))return;
+      over+=r.left;
+      if(!oldest||r.due<oldest)oldest=r.due;
+      if(r.late>maxLate)maxLate=r.late;
+      refs.push("#"+r.o.no);
+    });
+    if(over>0.004)out.push({who:tr.name,id:tr.id,phone:tr.phone,overdue:over,oldest:oldest,maxLate:maxLate,count:refs.length,refs:refs.slice(0,3).join(" · ")+(refs.length>3?" +"+(refs.length-3):"")});
+  });
+  out.sort(function(a,b){return (a.oldest||"").localeCompare(b.oldest||"");});
+  return out;
+}
+function supAging(){
+  var out=[];
+  function add(who,id,phone,l){
+    var over=0, oldest="", maxLate=0, refs=[];
+    l.rows.forEach(function(r){
+      if(r.left<=0.004||!r.due||!(r.late>0))return;
+      over+=r.left;
+      if(!oldest||r.due<oldest)oldest=r.due;
+      if(r.late>maxLate)maxLate=r.late;
+      refs.push(dmy(r.p.date));
+    });
+    if(over>0.004)out.push({who:who,id:id,phone:phone,overdue:over,oldest:oldest,maxLate:maxLate,count:refs.length,refs:refs.slice(0,3).join(" · ")});
+  }
+  S.suppliers.forEach(function(sp){add(sp.name,sp.id,sp.phone,supplierLedger(sp.id));});
+  add("بدون مورد","","",orphanLedger());
+  out.sort(function(a,b){return (a.oldest||"").localeCompare(b.oldest||"");});
+  return out;
+}
+function viewDebts(){
+  var trs=traderAging(), sups=supAging();
+  var totT=0, totS=0;
+  trs.forEach(function(x){totT+=x.overdue;}); sups.forEach(function(x){totS+=x.overdue;});
+  var chips=[{k:"متأخر ليك",v:money(totT),cls:totT>0.004?"g":""},{k:"عملاء متأخرين",v:qn(trs.length)},
+             {k:"متأخر عليك",v:money(totS),cls:totS>0.004?"r":""},{k:"موردين متأخرين",v:qn(sups.length)}];
+  var trBody=trs.length?trs.map(function(x){
+    var what=x.count>1?("على "+x.count+" فواتير"):("فاتورة "+x.refs);
+    var msg="مساء الخير "+x.who+"،\nعندك مستحق "+what+" بمبلغ "+money(x.overdue)+" ج.م — أقدمها "+x.refs+" من "+dmy(x.oldest)+" (متأخر "+x.maxLate+" يوم).\nلو تحب أبعتلك التفاصيل قولّي.\n"+STORE_NAME;
+    var link=waMsg(x.phone,msg);
+    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(x.who)+'</div>'+
+      '<div class="s">متأخر '+x.maxLate+' يوم · '+x.refs+' ('+dmy(x.oldest)+')</div></div>'+
+      '<div class="a"><div class="num">'+money(x.overdue)+'</div><div class="s">عليه</div>'+
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+      (link?'<a class="iconbtn" style="color:#0F7A43;border-color:#BFE3CD" href="'+link+'" target="_blank" rel="noopener">تذكير واتساب</a>':'<button class="iconbtn muted" data-act="needPhone" data-id="'+x.id+'">مفيش تليفون</button>')+
+      '<button class="iconbtn" data-act="traderStatement" data-id="'+x.id+'">كشف</button></div></div></div>';
+  }).join(""):'<div class="empty">مفيش عميل متأخر — كله متظبط.</div>';
+  var supBody=sups.length?sups.map(function(x){
+    var msg="مساء الخير،\nعايز أظبط حساب فواتير "+dmy(x.oldest)+" — عليّ "+money(x.overdue)+" ج.م.\n"+STORE_NAME;
+    var link=waMsg(x.phone,msg);
+    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(x.who)+'</div>'+
+      '<div class="s">متأخر '+x.maxLate+' يوم · '+x.refs+' ('+dmy(x.oldest)+')</div></div>'+
+      '<div class="a"><div class="num">'+money(x.overdue)+'</div><div class="s">عليك</div>'+
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+      (x.id?'<button class="iconbtn" data-act="newSupPay" data-sup="'+x.id+'">ادفع</button>':'')+
+      (link?'<a class="iconbtn" style="color:#0F7A43;border-color:#BFE3CD" href="'+link+'" target="_blank" rel="noopener">واتساب</a>':'')+
+      (x.id?'<button class="iconbtn" data-act="supStatement" data-id="'+x.id+'">كشف</button>':'')+
+      '</div></div></div>';
+  }).join(""):'<div class="empty">مفيش مستحق متأخر للموردين.</div>';
+  return strip(chips)+
+    '<div class="card"><h2>ليك عند العملاء <span class="sub">'+money(totT)+'</span></h2>'+
+    '<div class="hint" style="margin-top:0">الأقدم الأول. زرار «تذكير واتساب» بيفتح واتساب برسالة فيها المبلغ والتاريخ جاهزة.</div>'+
+    trBody+'</div>'+
+    '<div class="card"><h2>عليك للموردين <span class="sub">'+money(totS)+'</span></h2>'+
+    supBody+'</div>';
+}
 function viewSales(){
   var t=totals();
   var list=S.orders.filter(isDone).sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||b.no-a.no;});
@@ -1006,7 +1082,7 @@ function viewBackup(){
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
+  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
   var v=$("#view");
   if(VIEW==="home"){v.innerHTML=viewHome();var dt=v.querySelector("details");if(dt)dt.addEventListener("toggle",function(){plOpen=dt.open;});}
@@ -1018,6 +1094,7 @@ function render(){
   else if(VIEW==="purchases")v.innerHTML=viewPurchases();
   else if(VIEW==="suppay")v.innerHTML=viewSuppay();
   else if(VIEW==="sales")v.innerHTML=viewSales();
+  else if(VIEW==="debts")v.innerHTML=viewDebts();
   else if(VIEW==="reports")v.innerHTML=viewReports();
   else if(VIEW==="suppliers")v.innerHTML=viewSuppliers();
   else if(VIEW==="supstate")v.innerHTML=viewSupStatement();
@@ -2205,6 +2282,7 @@ function openMenu(){
     '<button class="menuItem" data-goto="orders"><span>الأوردرات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="payments"><span>الدفعات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="suppay"><span>دفعات الموردين</span><span>›</span></button>'+
+    '<button class="menuItem" data-goto="debts"><span>أعمار الديون (متأخرات)</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="reports"><span>التقارير</span><span>›</span></button>'+
     '<button class="menuItem" data-act="importCsv"><span>استيراد من Excel/CSV</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="sales"><span>المبيعات</span><span>›</span></button>'+
