@@ -122,6 +122,9 @@ details.card[open]>summary::after{transform:rotate(-90deg)}
 .gsrow:last-child{border-bottom:0}
 .gsrow .t{font-size:14.5px;font-weight:700}
 .gsrow .s{font-size:12px;color:var(--muted)}
+.warnbox{background:#FFF7E6;border:1px solid #F0D9A8;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px;color:#6B4E12;line-height:1.6}
+.warnbox b{display:block;margin-bottom:4px;color:#8A5B00}
+.warnbox .wline{margin-top:4px}
 .menuItem{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:15px;font-weight:700;background:0;border:0;width:100%;text-align:right;font-family:inherit;color:var(--text)}
 .menuItem:last-child{border-bottom:0}
 .lock{position:fixed;inset:0;z-index:120;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px}
@@ -1165,6 +1168,7 @@ function newPurchaseForm(){
   };
   $("#pDays").oninput=function(){$("#pDue").value=addDays($("#pDate").value||todayISO(),num($("#pDays").value));};
   $("#pDate").onchange=function(){$("#pDue").value=addDays(this.value||todayISO(),num($("#pDays").value));};
+  var pWarned=false;
   $("#pSave").onclick=function(){
     var q=num($("#pQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
     if($("#pSup")&&$("#pSup").value&&!byId(S.suppliers,$("#pSup").value)){alert("اختار المورد الأول");return;}
@@ -1177,6 +1181,10 @@ function newPurchaseForm(){
       else{var np={id:uid(),name:nm.replace(/\s+/g," ").trim(),brand:""};S.products.push(np);pid=np.id;}
     }
     if(!byId(S.products,pid)){alert("اختار المنتج");return;}
+    if(!pWarned){
+      var ws=lineWarnings([{productId:pid,kind:$("#pKind").value,qty:q,price:num($("#pCost").value)}],{mode:"buy"});
+      if(ws.length){pWarned=true;showLineWarnings(ws,"pSave");return;}
+    }
     var pay=$("#pPay").value, due=pay==="آجل"?($("#pDue").value||addDays($("#pDate").value||todayISO(),num($("#pDays").value))):"";
     var kind=$("#pKind").value;
     var supId=$("#pSup").value||"";
@@ -1542,11 +1550,16 @@ function newOrderForm(){
   };
   $("#oDays").oninput=function(){$("#oDue").value=addDays($("#oDate").value||todayISO(),num($("#oDays").value));};
   $("#oDate").onchange=function(){$("#oDue").value=addDays(this.value||todayISO(),num($("#oDays").value));};
+  var oWarned=false;
   $("#oSave").onclick=function(){
     collect();
     var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
     if(!lines.length){alert("ضيف صنف واحد على الأقل");return;}
     var tid=$("#oTrader").value; if(!tid||tid==="__new"){alert("اختار العميل");return;}
+    if(!oWarned){
+      var ws=lineWarnings(lines,{mode:"sale"});
+      if(ws.length){oWarned=true;showLineWarnings(ws,"oSave");return;}
+    }
     var no=num($("#oNo").value)||S.nextNo||1001;
     var pay=$("#oPay").value;
     var oDate=$("#oDate").value||todayISO();
@@ -1611,8 +1624,13 @@ function editPurchaseForm(id){
     else { $("#epDays").value=""; $("#epDue").value=""; }
   };
   $("#epDays").oninput=function(){$("#epDue").value=addDays($("#epDate").value||todayISO(),num($("#epDays").value));};
+  var epWarned=false;
   $("#epSave").onclick=function(){
     var q=num($("#epQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
+    if(!epWarned){
+      var ws=lineWarnings([{productId:$("#epProd").value,kind:$("#epKind").value,qty:q,price:num($("#epCost").value)}],{mode:"buy",excludePurchase:x.id});
+      if(ws.length){epWarned=true;showLineWarnings(ws,"epSave");return;}
+    }
     x.date=$("#epDate").value||todayISO(); x.productId=$("#epProd").value; x.kind=$("#epKind").value;
     var newSup=$("#epSup").value||"";
     if(!newSup&&!confirm("الفاتورة دي هتبقى من غير مورد — هتتحسب في «بدون مورد» جوه حساب الموردين. تحب تحفظها كده؟"))return;
@@ -1658,6 +1676,57 @@ function editSupPayForm(id){
     clearEx(x);
     save();closeSheet();render();
   };
+}
+function lineAvg(pid,excludeId){
+  var q=0,sp=0;
+  S.purchases.forEach(function(x){if(x.productId!==pid||x.id===excludeId)return;q+=num(x.qty);sp+=num(x.qty)*num(x.unitCost);});
+  return q?sp/q:0;
+}
+function lastSalePrice(pid,excludeOrderId){
+  var best=null;
+  S.orders.forEach(function(o){
+    if(o.id===excludeOrderId||!isDone(o))return;
+    (o.lines||[]).forEach(function(l){
+      if(l.productId!==pid||!num(l.price))return;
+      if(!best||(o.date||"")>(best.d||""))best={d:o.date||"",p:num(l.price)};
+    });
+  });
+  return best;
+}
+function lineWarnings(lines,opts){
+  opts=opts||{};
+  var out=[], seen={}, buy=opts.mode==="buy";
+  lines.forEach(function(l,i){
+    var key=l.productId+"|"+(l.kind||"plano");
+    if(seen[key]!==undefined)out.push('«'+prodName(l.productId)+'» متكرر في سطر '+(seen[key]+1)+' وسطر '+(i+1)+' — '+qn(num(lines[seen[key]].qty))+' + '+qn(num(l.qty))+' علبة.');
+    else seen[key]=i;
+  });
+  lines.forEach(function(l){
+    var avg=lineAvg(l.productId,opts.excludePurchase);
+    var price=num(opts.price!==undefined?opts.price:l.price);
+    if(avg>0&&price>0){
+      var lo=buy?0.6:0.85, hi=buy?1.6:3;
+      if(price<avg*lo)out.push('«'+prodName(l.productId)+'» السعر '+money(price)+' أقل من متوسط تكلفتك '+money(avg)+' — متأكد إنه الصنف الصح؟');
+      else if(price>avg*hi)out.push('«'+prodName(l.productId)+'» السعر '+money(price)+' بعيد عن متوسط مشترياتك '+money(avg)+' — متأكد إنه الصنف الصح؟');
+    }
+    if(!buy){
+      var last=lastSalePrice(l.productId,opts.excludeOrder);
+      if(last&&last.p>0&&price>0&&(price<last.p*0.6||price>last.p*1.6))
+        out.push('«'+prodName(l.productId)+'» آخر مرة اتباع بـ '+money(last.p)+'، والسطر ده '+money(price)+'.');
+    }
+  });
+  return out.filter(function(w,i){return out.indexOf(w)===i;}).slice(0,4);
+}
+function showLineWarnings(ws,btnId){
+  var box=document.getElementById("warnBox"), btn=document.getElementById(btnId);
+  if(!box){
+    box=document.createElement("div"); box.id="warnBox"; box.className="warnbox";
+    var act=btn&&btn.closest?btn.closest(".actions"):null;
+    var parent=(act||btn||document.body).parentNode||document.body;
+    parent.insertBefore(box,act||btn);
+  }
+  box.innerHTML='<b>راجع السطور دي قبل الحفظ:</b>'+ws.map(function(w){return '<div class="wline">• '+w+'</div>';}).join("")+'<div class="hint" style="color:#8A5B00">لو الأرقام صح، دوس زر الحفظ تاني — مش هيمنعك.</div>';
+  if(box.scrollIntoView)box.scrollIntoView({block:"center"});
 }
 function autoPayMethod(oid){for(var i=0;i<S.payments.length;i++){if(S.payments[i].orderId===oid)return S.payments[i].method;}return "كاش";}
 function orderEditForm(id){
@@ -1714,10 +1783,15 @@ function orderEditForm(id){
     else { if(!$("#eoDays").value)$("#eoDays").value=30; if(!$("#eoDue").value)$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value)); }
   };
   $("#eoDays").oninput=function(){$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value));};
+  var eoWarned=false;
   $("#eoSave").onclick=function(){
     collect();
     var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
     if(!lines.length){alert("لازم صنف واحد على الأقل بعدد أكبر من صفر");return;}
+    if(!eoWarned){
+      var ws=lineWarnings(lines,{mode:"sale",excludeOrder:o.id});
+      if(ws.length){eoWarned=true;showLineWarnings(ws,"eoSave");return;}
+    }
     var pay=$("#eoPay").value;
     o.lines=lines;
     o.pay=pay;
