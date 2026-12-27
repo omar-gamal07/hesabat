@@ -95,6 +95,7 @@ nav#tabs button.on::before{content:"";position:absolute;top:-6px;left:50%;transf
 .banner{background:#FFF7E3;border:1px solid #EADFB8;color:#7A5B0B;border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .banner button{background:var(--gold);border:0;border-radius:10px;padding:8px 10px;font-weight:800;font-size:13px;color:#231C05;white-space:nowrap}
 .sheet{position:fixed;inset:0;z-index:50;background:rgba(15,20,32,.45);display:flex;align-items:flex-end;justify-content:center}
+.hidden{display:none}
 .sheet.hidden{display:none}
 .sheet .panel{background:#fff;width:100%;max-width:640px;border-radius:20px 20px 0 0;padding:15px 15px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 .sheet h3{margin:0 0 10px;font-size:17px;color:var(--navy);display:flex;justify-content:space-between;align-items:center}
@@ -1624,9 +1625,13 @@ function editPurchaseForm(id){
     '<label>سعر تكلفة العلبة</label><input id="epCost" type="number" inputmode="decimal" min="0" step="0.01" value="'+num(x.unitCost)+'">'+
     '<label>المورد</label><select id="epSup">'+supOpts+'</select>'+
     '<label>التحصيل</label><select id="epPay"><option value="كاش"'+(isCash(x)?" selected":"")+'>كاش</option><option value="آجل"'+(isCash(x)?"":" selected")+'>آجل</option></select>'+
-    '<div class="grid2"><div><label>تاريخ الاستحقاق</label><input type="date" id="epDue" value="'+(x.due||"")+'"></div>'+
-    '<div><label>مدة الأجل (يوم)</label><input id="epDays" type="number" inputmode="numeric" min="0" value="30"></div></div>'+
+    '<div id="epDueWrap"'+(isCash(x)?' class="hidden"':'')+'><div class="grid2"><div><label>تاريخ الاستحقاق</label><input type="date" id="epDue" value="'+(x.due||"")+'"></div>'+
+    '<div><label>مدة الأجل (يوم)</label><input id="epDays" type="number" inputmode="numeric" min="0" value="30"></div></div></div>'+
+    '<div class="totalbar"><span>إجمالي الفاتورة</span><span id="epTotal">'+money(num(x.qty)*num(x.unitCost))+'</span></div>'+
     '<div class="actions"><button class="btn" id="epSave">احفظ التعديل</button></div>');
+  function epRec(){var el=$("#epTotal"); if(el)el.textContent=money(num($("#epQty").value)*num($("#epCost").value));}
+  $("#epQty").oninput=epRec; $("#epCost").oninput=epRec;
+  $("#epPay").onchange=function(){var w=$("#epDueWrap"); if(w)w.classList.toggle("hidden",this.value!=="آجل");};
   $("#epDays").oninput=function(){$("#epDue").value=addDays($("#epDate").value||todayISO(),num($("#epDays").value));};
   $("#epSave").onclick=function(){
     var q=num($("#epQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
@@ -1679,8 +1684,14 @@ function editSupPayForm(id){
 function autoPayMethod(oid){for(var i=0;i<S.payments.length;i++){if(S.payments[i].orderId===oid)return S.payments[i].method;}return "كاش";}
 function orderEditForm(id){
   var o=byId(S.orders,id); if(!o)return;
+  draftLines=(o.lines||[]).map(function(l){return {productId:l.productId,kind:(l.kind||"plano"),qty:num(l.qty),price:num(l.price)};});
+  if(!draftLines.length)draftLines=[{productId:(S.products[0]||{}).id||"",kind:"plano",qty:1,price:""}];
   openSheet('<h3>تعديل أوردر #'+o.no+'<button data-close="1">×</button></h3>'+
-    '<div class="hint" style="margin-top:0">'+esc(traderName(o.traderId))+' · '+money(orderTotal(o))+' ج.م</div>'+
+    '<div class="hint" style="margin-top:0">'+esc(traderName(o.traderId))+' · '+(o.lines||[]).length+' صنف</div>'+
+    '<div style="margin-top:8px;font-weight:800;font-size:13px;color:var(--muted)">الأصناف</div>'+
+    '<div id="linesWrap"></div>'+
+    '<button class="btn ghost small" id="addLine">＋ صنف تاني</button>'+
+    '<div class="totalbar"><span>إجمالي الأوردر</span><span id="oTotal">0.00</span></div>'+
     '<label>التحصيل</label><select id="eoPay"><option value="كاش"'+(o.pay==="كاش"?' selected':'')+'>كاش</option><option value="آجل"'+(o.pay!=="كاش"?' selected':'')+'>آجل</option></select>'+
     '<div id="eoCashWrap"'+(o.pay==="كاش"?'':' class="hidden"')+'><label>طريقة الدفع</label><select id="eoMethod">'+optMethods(autoPayMethod(o.id))+'</select></div>'+
     '<div id="eoCreditWrap"'+(o.pay==="كاش"?' class="hidden"':'')+'><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="eoDays" type="number" inputmode="numeric" min="0" value="30"></div>'+
@@ -1689,6 +1700,34 @@ function orderEditForm(id){
     '<label>الحالة</label><select id="eoStatus"><option'+(o.status==="تم"?' selected':'')+'>تم</option><option'+(o.status==="مرتجع"?' selected':'')+'>مرتجع</option><option'+(o.status==="مرفوض"?' selected':'')+'>مرفوض</option></select>'+
     '<label>ملاحظات (اختياري)</label><input id="eoNote" value="'+esc(o.note||"")+'">'+
     '<div class="actions"><button class="btn" id="eoSave">احفظ التعديل</button></div>');
+  function collect(){
+    Array.prototype.forEach.call(document.querySelectorAll("#linesWrap .itemline"),function(el){
+      var i=+el.getAttribute("data-i");
+      draftLines[i]={productId:el.querySelector('[data-f="productId"]').value,
+        kind:el.querySelector('[data-f="kind"]').value,
+        qty:num(el.querySelector('[data-f="qty"]').value),
+        price:num(el.querySelector('[data-f="price"]').value)};
+    });
+  }
+  function total(){var t=0;draftLines.forEach(function(l){t+=num(l.qty)*num(l.price);});return t;}
+  function rec(){var el=$("#oTotal"); if(el)el.textContent=money(total());}
+  function drawLines(){
+    $("#linesWrap").innerHTML=draftLines.map(function(l,i){return lineHTML(i,l);}).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#linesWrap [data-f]"),function(el){
+      el.addEventListener("input",function(){collect();rec();});
+      el.addEventListener("change",function(){collect();rec();});
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#linesWrap [data-rm]"),function(el){
+      el.onclick=function(){
+        collect(); var i=+el.getAttribute("data-rm");
+        if(draftLines.length===1){alert("لازم صنف واحد على الأقل");return;}
+        draftLines.splice(i,1);drawLines();
+      };
+    });
+    rec();
+  }
+  drawLines();
+  $("#addLine").onclick=function(){collect();draftLines.push({productId:(S.products[0]||{}).id||"",kind:"plano",qty:1,price:""});drawLines();};
   $("#eoPay").onchange=function(){
     var cash=this.value==="كاش";
     $("#eoCashWrap").classList.toggle("hidden",!cash);
@@ -1696,25 +1735,20 @@ function orderEditForm(id){
   };
   $("#eoDays").oninput=function(){$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value));};
   $("#eoSave").onclick=function(){
+    collect();
+    var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
+    if(!lines.length){alert("لازم صنف واحد على الأقل بعدد أكبر من صفر");return;}
     var pay=$("#eoPay").value;
-    var wasCash=o.pay==="كاش";
-    var leftNow=orderTotal(o);
-    if(wasCash){
-      /* أوردر كاش أصلاً: نفضل على نفس مبلغ الدفعة التلقائية بدل ما نضاعفه */
-      var oldAuto=null;
-      S.payments.forEach(function(p){if(p.orderId===o.id)oldAuto=num(p.amount);});
-      if(oldAuto!==null)leftNow=oldAuto;
-    } else {
-      var rr0=orderLedgerMap()[o.id]; if(rr0)leftNow=Math.max(rr0.left,0);
-    }
+    o.lines=lines;
     o.pay=pay;
     o.status=$("#eoStatus").value;
     o.note=$("#eoNote").value.trim();
     o.due=pay==="آجل"?($("#eoDue").value||addDays(o.date||todayISO(),30)):"";
     clearEx(o);
+    var newTotal=orderTotal(o);
     S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
-    if(pay==="كاش"&&isDone(o)&&leftNow>0.004){
-      S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:leftNow,method:$("#eoMethod").value,
+    if(pay==="كاش"&&isDone(o)&&newTotal>0.004){
+      S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:newTotal,method:$("#eoMethod").value,
         note:"دفعة أوردر #"+o.no+" (كاش)",orderId:o.id,auto:1});
     }
     save();closeSheet();render();
