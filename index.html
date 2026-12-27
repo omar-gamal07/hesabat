@@ -277,10 +277,8 @@ function traderStats(tid){
 }
 
 /* supplier side: credit purchases minus supplier payments, oldest first */
-function supplierLedger(sid){
-  var ps=S.purchases.filter(function(p){return p.supplierId===sid;}).sort(function(a,b){return (a.date||"").localeCompare(b.date||"");});
-  var pool=0;
-  S.supplierPayments.forEach(function(p){if(p.supplierId===sid)pool+=num(p.amount);});
+function ledgerCore(ps,pool){
+  ps=ps.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");});
   var bought=0,cash=0,paid=0,over=0,soon=0,later=0,nodue=0,nextDue="",maxLate=0;
   ps.forEach(function(p){
     var total=num(p.qty)*num(p.unitCost); bought+=total;
@@ -300,6 +298,19 @@ function supplierLedger(sid){
   return {bought:bought,cashPaid:cash,creditPaid:paid,paid:cash+paid+prepaid,balance:owed-prepaid,
           prepaid:prepaid,owed:owed,
           overdue:over,dueSoon:soon,dueLater:later,nodue:nodue,nextDue:nextDue,maxLate:maxLate,count:ps.length};
+}
+function supplierLedger(sid){
+  var ps=S.purchases.filter(function(p){return p.supplierId===sid;});
+  var pool=0;
+  S.supplierPayments.forEach(function(p){if(p.supplierId===sid)pool+=num(p.amount);});
+  return ledgerCore(ps,pool);
+}
+/* فواتير ودفعات من غير مورد (أو مورد اتمسح) — لسه بتتحسب في اللي عليك */
+function orphanLedger(){
+  var ps=S.purchases.filter(function(p){return !byId(S.suppliers,p.supplierId);});
+  var pool=0;
+  S.supplierPayments.forEach(function(p){if(!byId(S.suppliers,p.supplierId))pool+=num(p.amount);});
+  return ledgerCore(ps,pool);
 }
 function supplierStats(sid){return supplierLedger(sid);}
 function supplierName(id){var s=byId(S.suppliers,id);return s?s.name:"(مورد محذوف)";}
@@ -335,6 +346,12 @@ function totals(){
     t.owedSuppliers+=l.balance;t.supOverdue+=l.overdue;t.supDueSoon+=l.dueSoon;t.supDueLater+=l.dueLater;t.supNodue+=l.nodue;
     if(l.balance>0.004)t.supList.push({name:s.name,amount:l.balance,nextDue:l.nextDue,days:l.maxLate,overdue:l.overdue});
     if(l.nextDue&&(!t.supNextDue||l.nextDue<t.supNextDue))t.supNextDue=l.nextDue;});
+  /* فواتير من غير مورد كانت بتغيب من الحساب — بقت بتتحسب معاهم */
+  var orph=orphanLedger();
+  t.orphanCount=orph.count;t.orphanBought=orph.bought;t.orphanOwed=orph.balance;
+  t.owedSuppliers+=orph.balance;t.supOverdue+=orph.overdue;t.supDueSoon+=orph.dueSoon;t.supDueLater+=orph.dueLater;t.supNodue+=orph.nodue;
+  if(orph.balance>0.004)t.supList.push({name:"بدون مورد",amount:orph.balance,nextDue:orph.nextDue,days:orph.maxLate,overdue:orph.overdue,noSup:1});
+  if(orph.nextDue&&(!t.supNextDue||orph.nextDue<t.supNextDue))t.supNextDue=orph.nextDue;
   t.paidToSuppliers=t.purchasesCash+t.supPaid;
   t.cashOut=t.purchasesCash+t.supPaid+t.ads+t.shipping+t.otherExp;
   t.cash=t.collected-t.cashOut;
@@ -717,9 +734,17 @@ function viewSuppliers(){
       '<button class="iconbtn" data-act="editSupplier" data-id="'+sp.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="supplier" data-id="'+sp.id+'">حذف</button></div></div></div>';
   }).join("");
+  var orph=orphanLedger(), orphRow="";
+  if(orph.count){
+    orphRow='<div class="row"><div style="min-width:0"><div class="t">بدون مورد<span class="tag bad">ظبطها</span></div>'+
+      '<div class="s">'+qn(orph.count)+' فاتورة · اشترى '+money(orph.bought)+' · دفع '+money(orph.paid)+'</div>'+
+      '<div class="s" style="color:var(--red);font-weight:700">'+(orph.balance>0.004?("عليك فيها "+money(orph.balance)):"متدفعة")+'</div></div>'+
+      '<div class="a"><div class="num" style="color:'+(orph.balance>0.004?"var(--red)":"var(--muted)")+'">'+money(orph.balance)+'</div>'+
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button class="iconbtn" data-goto="purchases">افتح المشتريات</button></div></div></div>';
+  }
   return strip([{k:"المشتريات",v:money(t.purchases)},{k:(t.owedSuppliers>0.004?"عليك للموردين":(t.owedSuppliers<-0.004?"دفعت زيادة للموردين":"الرصيد للموردين")),v:bal.txt,cls:bal.cls},{k:"مدفوع",v:money(t.paidToSuppliers),cls:"g"},{k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""}])+
     '<div class="card"><h2>الموردين <span class="sub">'+S.suppliers.length+'</span></h2>'+
-    (rows||'<div class="empty">ضيف موردينك الأول.</div>')+
+    (rows||'<div class="empty">ضيف موردينك الأول.</div>')+orphRow+
     '<div class="actions"><button class="btn gold" data-act="newPurchase">＋ فاتورة مشتريات</button><button class="btn ghost" data-act="newSupplier">＋ ضيف مورد</button><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button></div>'+
     '<div class="hint" style="margin-top:8px">الرصيد بالسالب يعني عليك للمورد، وبالموجب يعني دفعت له أكتر من اللي عليه — الرقم نفسه بيقول.</div></div>'+
     '<div class="card"><h2>دفعات الموردين <span class="sub">'+money(t.supPaid)+'</span></h2>'+
@@ -731,8 +756,12 @@ function viewSuppliers(){
     '<div class="card"><h2>آخر المشتريات</h2>'+
     (S.purchases.length?S.purchases.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");}).slice(0,10).map(function(p){
       var badge=isCash(p)?'<span class="tag ok">كاش</span>':('<span class="tag">آجل'+(p.due?' · مستحق '+dmy(p.due):'')+'</span>');
-      return '<div class="row"><div><div class="t">'+esc(prodName(p.productId))+badge+'</div><div class="s">'+dmy(p.date)+' · '+qn(p.qty)+' علبة · '+esc(p.supplierId?supplierName(p.supplierId):"مفيش مورد")+'</div></div>'+
-        '<div class="a"><div class="num">'+money(num(p.qty)*num(p.unitCost))+'</div></div></div>';
+      var noSup=!byId(S.suppliers,p.supplierId);
+      return '<div class="row"><div><div class="t">'+esc(prodName(p.productId))+badge+(noSup?'<span class="tag bad">مفيش مورد</span>':'')+'</div><div class="s">'+dmy(p.date)+' · '+qn(p.qty)+' علبة · '+esc(p.supplierId?supplierName(p.supplierId):"مفيش مورد")+'</div></div>'+
+        '<div class="a"><div class="num">'+money(num(p.qty)*num(p.unitCost))+'</div>'+
+        '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+        '<button class="iconbtn" data-act="editPurchase" data-id="'+p.id+'">تعديل</button>'+
+        '<button class="iconbtn" data-act="del" data-kind="purchase" data-id="'+p.id+'">حذف</button></div></div></div>';
     }).join(""):'<div class="empty">مفيش مشتريات لسه.</div>')+'</div>';
 }
 
@@ -961,9 +990,11 @@ function newPurchaseForm(){
     if(!byId(S.products,pid)){alert("اختار المنتج");return;}
     var pay=$("#pPay").value, due=pay==="آجل"?($("#pDue").value||addDays($("#pDate").value||todayISO(),num($("#pDays").value))):"";
     var kind=$("#pKind").value;
+    var supId=$("#pSup").value||"";
+    if(!supId&&!confirm("الفاتورة دي هتتسجل من غير مورد — هتتحسب في «بدون مورد» جوه حساب الموردين. تحب تحفظها كده؟"))return;
     S.purchases.push({id:uid(),date:$("#pDate").value||todayISO(),productId:pid,
       kind:kind,qty:q,unitCost:num($("#pCost").value),note:"",
-      supplierId:$("#pSup").value||"",pay:pay,due:due});
+      supplierId:supId,pay:pay,due:due});
     save();closeSheet();
     var stx=productStats(pid);
     alert("اتسجل المشترى ✓\n"+prodName(pid)+" — "+qn(q)+" علبة "+(kind==="power"?"باورد":"بلانو")+"\nالمتبقي بقى "+qn(kind==="power"?stx.remW:stx.remP)+" علبة");
@@ -1083,6 +1114,7 @@ function viewSuppay(){
     lineRow("مشتريات مدفوعة كاش",money(t.purchasesCash))+
     lineRow("دفعات الموردين",money(t.supPaid))+
     lineRow("الباقي عليك",money(t.owedSuppliers),"gold")+
+    (t.orphanCount?'<div class="hint" style="margin-top:6px;color:var(--red);font-weight:700">في '+qn(t.orphanCount)+' فاتورة مشتريات من غير مورد ('+money(t.orphanBought)+') — داخلة في «الباقي عليك»، بس مش مربوطة بمورد.</div>':'')+
     '<div class="hint" style="margin-top:6px">ده رقم منفصل تمامًا عن «ليك» عند التجار — مش بيتخصم من بعض.</div></div>';
 }
 
@@ -1201,7 +1233,9 @@ function editPurchaseForm(id){
   $("#epSave").onclick=function(){
     var q=num($("#epQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
     x.date=$("#epDate").value||todayISO(); x.productId=$("#epProd").value; x.kind=$("#epKind").value;
-    x.qty=q; x.unitCost=num($("#epCost").value); x.supplierId=$("#epSup").value||"";
+    var newSup=$("#epSup").value||"";
+    if(!newSup&&!confirm("الفاتورة دي هتبقى من غير مورد — هتتحسب في «بدون مورد» جوه حساب الموردين. تحب تحفظها كده؟"))return;
+    x.qty=q; x.unitCost=num($("#epCost").value); x.supplierId=newSup;
     x.pay=$("#epPay").value; x.due=x.pay==="آجل"?($("#epDue").value||""):"";
     save();closeSheet();render();
   };
