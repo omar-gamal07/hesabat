@@ -521,12 +521,12 @@ function viewReports(){
   var tp=topOf(r.topT,3);
   h+='<div class="card"><h2>أكبر العملاء (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
   // مقارنة بالشهر اللي فات
-  function dcell(a,b,inv){
-    var d=a-b;
+  function dcell(a,b,inv,isCount){
+    var d=a-b, f=isCount?qn:money;
     if(Math.abs(d)<0.005)return '<span class="d flat">زي اللي فات</span>';
     var pct=b?Math.abs(d/b*100):0;
     var good=inv?d<0:d>0;
-    return '<span class="d '+(good?"pos":"neg")+'">'+(d>0?"+":"−")+money(Math.abs(d))+(b?' ('+pct.toFixed(0)+'%)':'')+'</span>';
+    return '<span class="d '+(good?"pos":"neg")+'">'+(d>0?"+":"−")+f(Math.abs(d))+(b?' ('+pct.toFixed(0)+'%)':'')+'</span>';
   }
   var cmpH='<div class="card"><h2>مقارنة بالشهر اللي فات <span class="sub">'+prevMonth(ym)+'</span></h2>'+
     '<div class="cmp"><span class="h">البند</span><span class="h" style="text-align:left">'+ym+'</span><span class="h" style="text-align:left">'+prevMonth(ym)+'</span><span class="h" style="text-align:left">الفرق</span></div>'+
@@ -535,7 +535,7 @@ function viewReports(){
     '<div class="cmp"><span class="lbl">الإعلانات</span><span class="v">'+money(r.ads)+'</span><span class="v">'+money(pv.ads)+'</span>'+dcell(r.ads,pv.ads,true)+'</div>'+
     '<div class="cmp"><span class="lbl">الشحن والمصاريف</span><span class="v">'+money(r.shipping+r.otherExp)+'</span><span class="v">'+money(pv.shipping+pv.otherExp)+'</span>'+dcell(r.shipping+r.otherExp,pv.shipping+pv.otherExp,true)+'</div>'+
     '<div class="cmp"><span class="lbl">الربح الصافي</span><span class="v">'+money(r.net)+'</span><span class="v">'+money(pv.net)+'</span>'+dcell(r.net,pv.net)+'</div>'+
-    '<div class="cmp"><span class="lbl">عدد الأوردرات</span><span class="v">'+qn(r.orders)+'</span><span class="v">'+qn(pv.orders)+'</span>'+dcell(r.orders,pv.orders)+'</div>'+
+    '<div class="cmp"><span class="lbl">عدد الأوردرات</span><span class="v">'+qn(r.orders)+'</span><span class="v">'+qn(pv.orders)+'</span>'+dcell(r.orders,pv.orders,false,true)+'</div>'+
     '</div>';
   // أعلى 10 منتجات بالمبيع (عدد العلب)
   var q=[];
