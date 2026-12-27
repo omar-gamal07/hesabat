@@ -242,11 +242,13 @@ function productStats(pid){
     if(l.productId!==pid)return;st.revenue+=num(l.qty)*num(l.price);
     if(l.kind==="power")st.soldW+=num(l.qty);else st.soldP+=num(l.qty);});});
   st.avgP=st.pQty?st.pSpent/st.pQty:0; st.avgW=st.wQty?st.wSpent/st.wQty:0;
-  st.manP=num(p.costP); st.manW=num(p.costW);
-  /* التكلفة اللي هو بيكتبها هي الثابتة. متوسط المشتريات بديل بس لو مفيش تكلفة مكتوبة */
-  st.costP=st.manP>0?st.manP:st.avgP; st.costW=st.manW>0?st.manW:st.avgW;
-  st.basisP=st.manP>0?"manual":(st.pQty?"purchases":"none");
-  st.basisW=st.manW>0?"manual":(st.wQty?"purchases":"none");
+  /* التكلفة = متوسط أسعار مشترياته — وزني: مجموع اللي دفعته ÷ عدد العلب اللي جبتها.
+     مفيش حقل تكلفة مكتوبة في المنتج، فالتكلفة بتتحدّث لوحدها مع كل مشترى. */
+  st.avgAll=(st.pQty+st.wQty)?(st.pSpent+st.wSpent)/(st.pQty+st.wQty):0;
+  st.costP=st.avgAll; st.costW=st.avgAll;
+  st.basis=st.avgAll>0?"purchases":"none";
+  st.basisP=st.basis; st.basisW=st.basis;
+  st.manP=0; st.manW=0;
   st.adjP=0; st.adjW=0;
   (S.adjustments||[]).forEach(function(a){if(a.productId!==pid)return;
     if(a.kind==="power")st.adjW+=num(a.qty); else st.adjP+=num(a.qty);});
@@ -350,9 +352,8 @@ function totals(){
   S.products.forEach(function(p){var st=productStats(p.id);t.cogs+=st.cogs;
     if(p.archived){t.stockArchived+=st.value;t.archivedCount++;} else t.stock+=st.value;
     if(st.shortP+st.shortW>0.004){t.shortCount++;t.shortQty+=st.shortP+st.shortW;}
-    var movedP=st.pQty+st.soldP, movedW=st.wQty+st.soldW;
-    if(st.basisP==="manual")t.prodManual++; else if(st.basisP==="purchases")t.prodPurchase++; else if(movedP>0)t.prodNoCost++;
-    if(st.basisW==="manual")t.prodManual++; else if(st.basisW==="purchases")t.prodPurchase++; else if(movedW>0)t.prodNoCost++;});
+    var movedAll=st.pQty+st.soldP+st.wQty+st.soldW;
+    if(st.basis==="purchases")t.prodPurchase++; else if(movedAll>0)t.prodNoCost++;});
   S.ads.forEach(function(a){t.ads+=num(a.amount);});
   S.expenses.forEach(function(e){ if(e.type==="شحن")t.shipping+=num(e.amount); else t.otherExp+=num(e.amount); });
   S.payments.forEach(function(p){t.collected+=num(p.amount);
@@ -540,7 +541,7 @@ function viewHome(){
   h+='<div class="card" style="margin-top:12px"><h2>الربح خطوة خطوة</h2>'+
     lineRow("إجمالي المبيعات",money(t.revenue))+
     lineRow("− تكلفة البضاعة",money(t.cogs))+
-    '<div class="hint" style="margin:-2px 0 6px">أساس التكلفة: تكلفة كتبتها '+t.prodManual+' · متوسط المشتريات '+t.prodPurchase+(t.prodNoCost?' · من غير تكلفة '+t.prodNoCost:'')+'</div>'+
+    '<div class="hint" style="margin:-2px 0 6px">أساس التكلفة: متوسط أسعار مشترياتك لكل منتج'+' · '+t.prodPurchase+' منتج ليه مشتريات'+(t.prodNoCost?' · '+t.prodNoCost+' منتج من غير مشتريات (مش محسوب بتكلفة)':'')+'</div>'+
     lineRow("الربح الإجمالي",money(t.gross),"strong")+
     lineRow("− الإعلانات",money(t.ads))+
     lineRow("− الشحن",money(t.shipping))+
@@ -850,11 +851,10 @@ function viewTraders(){
 }
 
 function costPill1(st){
-  var man=Math.max(num(st.manP),num(st.manW)), cost=Math.max(num(st.costP),num(st.costW)), avg=Math.max(num(st.avgP),num(st.avgW));
+  var cost=num(st.costP);
   var moved=(st.pQty+st.soldP)+(st.wQty+st.soldW);
-  if(cost<=0){ return moved>0?'<span class="pill bad">مفيش تكلفة</span>':''; }
-  if(man>0)return '<span class="pill ok">التكلفة: '+money(cost)+' (اللي كتبتها)</span>'+(avg>0&&Math.abs(avg-cost)>0.004?'<span class="pill muted">متوسط المشتريات '+money(avg)+' — مش مستخدم</span>':'');
-  return '<span class="pill ok">التكلفة: '+money(cost)+' (متوسط المشتريات — مفيش تكلفة مكتوبة)</span>';
+  if(cost<=0)return moved>0?'<span class="pill bad">مفيش مشتريات لسه — مفيش تكلفة</span>':'<span class="pill muted">مفيش مشتريات لسه</span>';
+  return '<span class="pill ok">التكلفة: '+money(cost)+' (متوسط مشترياتك — وزني)</span>';
 }
 
 function viewStock(){
@@ -896,7 +896,7 @@ function viewStock(){
       :'')+
     '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
     '<div class="hint">دوس على اسم أي منتج تشوف جبته من مين واتباع لمين.</div>'+
-    '<div class="hint">التكلفة اللي بتكتبها هي الثابتة — بتتحسب في الربح وقيمة المخزون ومش بتتغير مع أسعار المشتريات. المنتج اللي من غير تكلفة مكتوبة بنحسبه بمتوسط مشترياتك.</div>'+
+    '<div class="hint">التكلفة = متوسط أسعار مشترياتك للمنتج (وزني: مجموع اللي دفعته ÷ عدد العلب اللي جبتها). بتتحدّث لوحدها مع كل مشترى، ومفيش رقم تكلفة بتكتبه في المنتج.</div>'+
     '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
 }
 
@@ -1106,15 +1106,13 @@ function productForm(existing){
   openSheet('<h3>'+(isEdit?"تعديل المنتج":"منتج جديد")+'<button data-close="1">×</button></h3>'+
     '<label>اسم المنتج</label><input id="npName" value="'+esc(existing?existing.name:"")+'" placeholder="مثال: Fresh Lady Iolite">'+
     '<label>البراند (اختياري)</label><input id="npBrand" value="'+esc(existing?existing.brand:"")+'" placeholder="Fresh Lady">'+
-    '<label>تكلفة العلبة (الثابتة)</label><input id="npCost" type="number" inputmode="decimal" min="0" step="0.01" value="'+((existing&&(num(existing.costP)||num(existing.costW)))?(num(existing.costP)||num(existing.costW)):"")+'" placeholder="0">'+
-    '<div class="hint">الرقم اللي تكتبه هنا هو اللي بيتحسب في الربح وقيمة المخزون، ومش بيتغير مع أسعار المشتريات. سيبته فاضي = نحسبها من متوسط مشترياتك.</div>'+
+    '<div class="hint">التكلفة مش بتتكتب هنا — بتتحسب لوحدها من متوسط أسعار مشترياتك للمنتج.</div>'+
     '<div class="actions"><button class="btn" id="npSave">'+(isEdit?"احفظ التعديل":"احفظ المنتج")+'</button></div>'+
     (isEdit?'<div class="actions"><button class="btn ghost" id="npArch">'+(existing.archived?"رجّعه للمخزون":"أرشفه (مش هيتشال من الحسابات)")+'</button></div>':''));
   $("#npSave").onclick=function(){
     var n=$("#npName").value.trim(); if(!n){alert("اكتب اسم المنتج");return;}
-    var cp=num($("#npCost").value);
-    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();existing.costP=cp;existing.costW=cp;clearEx(existing);}
-    else S.products.push({id:uid(),name:n,brand:$("#npBrand").value.trim(),costP:cp,costW:cp});
+    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();clearEx(existing);}
+    else S.products.push({id:uid(),name:n,brand:$("#npBrand").value.trim()});
     save();closeSheet();render();
   };
   if(isEdit&&$("#npArch"))$("#npArch").onclick=function(){
@@ -1181,11 +1179,11 @@ function newPurchaseForm(){
     if(!el)return;
     if(pid==="__new"||!byId(S.products,pid)){el.textContent="منتج جديد — هيتضاف للمخزون أول مرة";return;}
     var st=productStats(pid), cur=(kind==="power"?st.remW:st.remP);
-    var fixed=kind==="power"?st.manW:st.manP;
+    var fixed=num(st.costP);
     var last=null;
     S.purchases.forEach(function(x){if(x.productId===pid&&x.kind===kind)last=num(x.unitCost);});
     el.textContent="المتبقي دلوقتي: "+qn(cur)+" علبة "+(kind==="power"?"باورد":"بلانو")+" — هيزيد "+qn(num($("#pQty").value)||0)+
-      (fixed>0?(" · التكلفة الثابتة "+money(fixed)+" ج.م"):" · مفيش تكلفة مكتوبة — هتتحسب بمتوسط المشتريات")+
+      (fixed>0?(" · التكلفة الحالية (متوسط مشترياتك) "+money(fixed)+" ج.م"):" · أول مشترى للمنتج ده — التكلفة هتتحسب من سعر العلبة اللي بتكتبه")+
       (last!==null?(" · آخر مرة جبتها بـ "+money(last)):"");
   }
   $("#pQty").oninput=rec; $("#pCost").oninput=rec;
@@ -1419,6 +1417,11 @@ function viewProduct(){
   var chips=[{k:"اتجاب",v:qn(st.pQty+st.wQty)+" علبة"},{k:"اتباع",v:qn(st.soldP+st.soldW)+" علبة"},
     shrt>0.004?{k:"ناقص",v:qn(shrt)+" علبة",cls:"r"}:{k:"متبقي",v:qn(st.keepP+st.keepW)+" علبة"}];
   return head+strip(chips)+
+    '<div class="card"><h2>حساب المنتج</h2>'+
+    '<div style="margin-bottom:8px">'+costPill1(st)+'</div>'+
+    lineRow("تكلفة اللي اتباع",money(st.cogs))+
+    lineRow("الربح من المنتج",money(st.revenue-st.cogs),"strong")+
+    '</div>'+
     '<div class="card"><h2>جيبته من <span class="sub">'+money(st.spent)+'</span></h2>'+(buyBody||'<div class="empty">مفيش مشتريات للمنتج ده.</div>')+'</div>'+
     '<div class="card"><h2>اتباع لـ <span class="sub">'+money(st.revenue)+'</span></h2>'+(sellBody||'<div class="empty">لسه ماتباعش.</div>')+
     (retQty>0.004?lineRow("رجّع",qn(retQty)+" علبة","sub"):"")+'</div>'+
