@@ -1192,8 +1192,10 @@ function newPurchaseForm(){
   $("#pProd").onchange=onHand; $("#pKind").onchange=onHand;
   onHand();
   $("#pPay").onchange=function(){
-    $("#pDueWrap").classList.toggle("hidden",this.value!=="آجل");
-    if(this.value==="آجل"){$("#pDue").value=addDays($("#pDate").value||todayISO(),num($("#pDays").value));}
+    var credit=this.value==="آجل";
+    $("#pDueWrap").classList.toggle("hidden",!credit);
+    if(credit){ if(!$("#pDays").value)$("#pDays").value=30; $("#pDue").value=addDays($("#pDate").value||todayISO(),num($("#pDays").value)); }
+    else { $("#pDays").value=""; $("#pDue").value=""; }
   };
   $("#pDays").oninput=function(){$("#pDue").value=addDays($("#pDate").value||todayISO(),num($("#pDays").value));};
   $("#pDate").onchange=function(){$("#pDue").value=addDays(this.value||todayISO(),num($("#pDays").value));};
@@ -1564,7 +1566,8 @@ function newOrderForm(){
     var cash=this.value==="كاش";
     $("#oCashWrap").classList.toggle("hidden",!cash);
     $("#oCreditWrap").classList.toggle("hidden",cash);
-    if(!cash){var d=$("#oDue");if(d&&!d.value)d.value=addDays($("#oDate").value||todayISO(),num($("#oDays").value));}
+    if(!cash){ if(!$("#oDays").value)$("#oDays").value=30; var d=$("#oDue"); if(d&&!d.value)d.value=addDays($("#oDate").value||todayISO(),num($("#oDays").value)); }
+    else { $("#oDays").value=""; $("#oDue").value=""; }
   };
   $("#oDays").oninput=function(){$("#oDue").value=addDays($("#oDate").value||todayISO(),num($("#oDays").value));};
   $("#oDate").onchange=function(){$("#oDue").value=addDays(this.value||todayISO(),num($("#oDays").value));};
@@ -1626,12 +1629,16 @@ function editPurchaseForm(id){
     '<label>المورد</label><select id="epSup">'+supOpts+'</select>'+
     '<label>التحصيل</label><select id="epPay"><option value="كاش"'+(isCash(x)?" selected":"")+'>كاش</option><option value="آجل"'+(isCash(x)?"":" selected")+'>آجل</option></select>'+
     '<div id="epDueWrap"'+(isCash(x)?' class="hidden"':'')+'><div class="grid2"><div><label>تاريخ الاستحقاق</label><input type="date" id="epDue" value="'+(x.due||"")+'"></div>'+
-    '<div><label>مدة الأجل (يوم)</label><input id="epDays" type="number" inputmode="numeric" min="0" value="30"></div></div></div>'+
+    '<div><label>مدة الأجل (يوم)</label><input id="epDays" type="number" inputmode="numeric" min="0" value="'+(isCash(x)?"":"30")+'"></div></div></div>'+
     '<div class="totalbar"><span>إجمالي الفاتورة</span><span id="epTotal">'+money(num(x.qty)*num(x.unitCost))+'</span></div>'+
     '<div class="actions"><button class="btn" id="epSave">احفظ التعديل</button></div>');
   function epRec(){var el=$("#epTotal"); if(el)el.textContent=money(num($("#epQty").value)*num($("#epCost").value));}
   $("#epQty").oninput=epRec; $("#epCost").oninput=epRec;
-  $("#epPay").onchange=function(){var w=$("#epDueWrap"); if(w)w.classList.toggle("hidden",this.value!=="آجل");};
+  $("#epPay").onchange=function(){
+    var credit=this.value==="آجل", w=$("#epDueWrap"); if(w)w.classList.toggle("hidden",!credit);
+    if(credit){ if(!$("#epDays").value)$("#epDays").value=30; if(!$("#epDue").value)$("#epDue").value=addDays($("#epDate").value||todayISO(),num($("#epDays").value)); }
+    else { $("#epDays").value=""; $("#epDue").value=""; }
+  };
   $("#epDays").oninput=function(){$("#epDue").value=addDays($("#epDate").value||todayISO(),num($("#epDays").value));};
   $("#epSave").onclick=function(){
     var q=num($("#epQty").value); if(q<=0){alert("عدد العلب لازم يكون أكتر من صفر");return;}
@@ -1694,7 +1701,7 @@ function orderEditForm(id){
     '<div class="totalbar"><span>إجمالي الأوردر</span><span id="oTotal">0.00</span></div>'+
     '<label>التحصيل</label><select id="eoPay"><option value="كاش"'+(o.pay==="كاش"?' selected':'')+'>كاش</option><option value="آجل"'+(o.pay!=="كاش"?' selected':'')+'>آجل</option></select>'+
     '<div id="eoCashWrap"'+(o.pay==="كاش"?'':' class="hidden"')+'><label>طريقة الدفع</label><select id="eoMethod">'+optMethods(autoPayMethod(o.id))+'</select></div>'+
-    '<div id="eoCreditWrap"'+(o.pay==="كاش"?' class="hidden"':'')+'><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="eoDays" type="number" inputmode="numeric" min="0" value="30"></div>'+
+    '<div id="eoCreditWrap"'+(o.pay==="كاش"?' class="hidden"':'')+'><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="eoDays" type="number" inputmode="numeric" min="0" value="'+(o.pay==="كاش"?"":"30")+'"></div>'+
     '<div><label>تاريخ الاستحقاق</label><input type="date" id="eoDue" value="'+(o.due||"")+'"></div></div>'+
     '<div class="hint">تقدر تعدّل التاريخ بنفسك لو العميل اتفق معاك على ميعاد تاني.</div></div>'+
     '<label>الحالة</label><select id="eoStatus"><option'+(o.status==="تم"?' selected':'')+'>تم</option><option'+(o.status==="مرتجع"?' selected':'')+'>مرتجع</option><option'+(o.status==="مرفوض"?' selected':'')+'>مرفوض</option></select>'+
@@ -1732,6 +1739,8 @@ function orderEditForm(id){
     var cash=this.value==="كاش";
     $("#eoCashWrap").classList.toggle("hidden",!cash);
     $("#eoCreditWrap").classList.toggle("hidden",cash);
+    if(cash){ $("#eoDays").value=""; $("#eoDue").value=""; }
+    else { if(!$("#eoDays").value)$("#eoDays").value=30; if(!$("#eoDue").value)$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value)); }
   };
   $("#eoDays").oninput=function(){$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value));};
   $("#eoSave").onclick=function(){
