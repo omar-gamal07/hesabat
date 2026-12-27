@@ -147,7 +147,7 @@ var S=null, VIEW="home", draftLines=null, promptDismissed=false, promptShown=fal
 var METHODS=["كاش","فيزا","محفظة","انستاباي","تاني"];
 
 function $(s,r){return (r||document).querySelector(s);}
-function money(n){n=Number(n)||0;return n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function money(n){n=Number(n)||0;if(Math.abs(n)<0.005)n=0;return n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function qn(n){n=Number(n)||0;return n.toLocaleString("en-US",{maximumFractionDigits:2});}
 function num(v){v=Number(String(v).replace(/[^\d.\-]/g,""));return isFinite(v)?v:0;}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -177,11 +177,11 @@ function waBtn(t,text,label){
 }
 function statementText(t){
   var st=traderStats(t.id);
-  return ["كشف حساب - "+STORE_NAME,"التاجر: "+t.name,"إجمالي المبيعات: "+money(st.sales)+" ج.م","إجمالي المدفوع: "+money(st.paid)+" ج.م","الباقي عليك: "+money(st.balance)+" ج.م","شكراً لتعاملكم معانا",STORE_NAME].join("\n");
+  return ["كشف حساب - "+STORE_NAME,"التاجر: "+t.name,"إجمالي المبيعات: "+money(st.sales)+" ج.م","إجمالي المدفوع: "+money(st.paid)+" ج.م",(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
 }
 function receiptText(p){
   var t=byId(S.traders,p.traderId), st=t?traderStats(t.id):{balance:0};
-  return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"التاجر: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),"الباقي عليك: "+money(st.balance)+" ج.م","شكراً لتعاملكم معانا",STORE_NAME].join("\n");
+  return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"التاجر: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
 }
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
 
@@ -340,22 +340,25 @@ function totals(){
   t.margin=t.revenue?t.net/t.revenue:0;
   t.outstanding=t.revenue-t.collected;
   /* money the traders owe him, split by due state */
-  t.overdue=0;t.dueSoon=0;t.dueLater=0;t.nodue=0;t.nextDue="";t.lateTraders=[];
+  t.overdue=0;t.dueSoon=0;t.dueLater=0;t.nodue=0;t.nextDue="";t.lateTraders=[];t.receivable=0;t.overpaidTraders=0;
   S.traders.forEach(function(tr){var l=traderLedger(tr.id);
     t.overdue+=l.overdue;t.dueSoon+=l.dueSoon;t.dueLater+=l.dueLater;t.nodue+=l.nodue;
+    if(l.balance>0.004)t.receivable+=l.balance; else if(l.balance<-0.004)t.overpaidTraders-=l.balance;
     if(l.overdue>0.004)t.lateTraders.push({name:tr.name,amount:l.overdue,days:l.maxLate});
     if(l.nextDue&&(!t.nextDue||l.nextDue<t.nextDue))t.nextDue=l.nextDue;});
   /* money he owes the suppliers, kept separate */
-  t.supPaid=0;t.owedSuppliers=0;t.supOverdue=0;t.supDueSoon=0;t.supDueLater=0;t.supNodue=0;t.supNextDue="";t.supList=[];
+  t.supPaid=0;t.owedSuppliers=0;t.supOverdue=0;t.supDueSoon=0;t.supDueLater=0;t.supNodue=0;t.supNextDue="";t.supList=[];t.supOwedGross=0;t.supCredit=0;
   S.supplierPayments.forEach(function(p){t.supPaid+=num(p.amount);});
   S.suppliers.forEach(function(s){var l=supplierLedger(s.id);
     t.owedSuppliers+=l.balance;t.supOverdue+=l.overdue;t.supDueSoon+=l.dueSoon;t.supDueLater+=l.dueLater;t.supNodue+=l.nodue;
+    if(l.balance>0.004)t.supOwedGross+=l.balance; else if(l.balance<-0.004)t.supCredit-=l.balance;
     if(l.balance>0.004)t.supList.push({name:s.name,amount:l.balance,nextDue:l.nextDue,days:l.maxLate,overdue:l.overdue});
     if(l.nextDue&&(!t.supNextDue||l.nextDue<t.supNextDue))t.supNextDue=l.nextDue;});
   /* فواتير من غير مورد كانت بتغيب من الحساب — بقت بتتحسب معاهم */
   var orph=orphanLedger();
   t.orphanCount=orph.count;t.orphanBought=orph.bought;t.orphanOwed=orph.balance;
   t.owedSuppliers+=orph.balance;t.supOverdue+=orph.overdue;t.supDueSoon+=orph.dueSoon;t.supDueLater+=orph.dueLater;t.supNodue+=orph.nodue;
+  if(orph.balance>0.004)t.supOwedGross+=orph.balance; else if(orph.balance<-0.004)t.supCredit-=orph.balance;
   if(orph.balance>0.004)t.supList.push({name:"بدون مورد",amount:orph.balance,nextDue:orph.nextDue,days:orph.maxLate,overdue:orph.overdue,noSup:1});
   if(orph.nextDue&&(!t.supNextDue||orph.nextDue<t.supNextDue))t.supNextDue=orph.nextDue;
   t.paidToSuppliers=t.purchasesCash+t.supPaid;
@@ -408,7 +411,7 @@ function signedMoney(v,owes){
   var n=num(v);
   if(Math.abs(n)<0.005)return {txt:money(0),cls:""};
   var neg=(owes? n>0 : n<0);
-  return {txt:(neg?"−":"+")+money(Math.abs(n)),cls:(neg?"r":"g")};
+  return {txt:(neg?"-":"+")+money(Math.abs(n)),cls:(neg?"r":"g")};
 }
 function strip(items){
   return '<div class="strip">'+items.map(function(x){
@@ -462,13 +465,16 @@ function viewReports(){
     lineRow("− مصاريف تانية",money(r.otherExp))+
     lineRow("الربح الصافي",money(r.net),"gold")+
     lineRow("هامش الربح",(r.margin*100).toFixed(1)+"%")+
+    (t.prodNoCost?'<div class="hint" style="color:var(--red);font-weight:700">في '+t.prodNoCost+' صنف من غير تكلفة — الربح فوق ممكن يكون أعلى من الحقيقي. سجّل مشترياته أو تكلفته اليدوية.</div>':'')+
     '<div class="hint">'+cmp(r.sales,pv.sales)+' في المبيعات · '+cmp(r.net,pv.net)+' في الربح</div></div>';
   h+='<div class="card"><h2>التحصيل بالطريقة</h2>';
   METHODS.forEach(function(m){h+=lineRow("— "+m,money(r.byMethod[m]||0),"sub");});
   h+='<div class="hint">الشهر ده: '+money(r.collected)+' · الشهر اللي فات: '+money(pv.collected)+'</div></div>';
   h+='<div class="card"><h2>ليك وعليك (دلوقتي)</h2>'+
-    lineRow("ليك عند التجار",money(Math.max(t.outstanding,0)),"strong")+
-    lineRow("عليك للموردين",signedMoney(Math.max(t.owedSuppliers,0),true).txt,"strong")+
+    lineRow("ليك عند التجار",money(t.receivable),"strong")+
+    (t.overpaidTraders>0.004?lineRow("دفعوا زيادة (رصيد ليهم)",money(t.overpaidTraders),"sub"):"")+
+    lineRow("عليك للموردين",signedMoney(t.supOwedGross,true).txt,"strong")+
+    (t.supCredit>0.004?lineRow("دفعت زيادة للموردين (رصيد ليك)",money(t.supCredit),"sub"):"")+
     '<div class="hint">الأرقام دي حالة دلوقتي، مش خاصة بالشهر المختار.</div></div>';
   var tp=topOf(r.topT,3), tpr=topOf(r.topP,3);
   h+='<div class="card"><h2>أكبر التجار (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
@@ -503,14 +509,14 @@ function viewHome(){
     '<button data-act="newSupPay"><span class="qi">🏭</span>دفعة مورد</button>'+
   '</div>';
   h+='<div class="grid2">'+
-    '<div class="stat lk"><div class="k">ليك — عند التجار</div><div class="v">'+signedMoney(Math.max(t.outstanding,0),false).txt+'</div>'+
+    '<div class="stat lk"><div class="k">ليك — عند التجار</div><div class="v">'+signedMoney(t.receivable,false).txt+'</div>'+
       '<div class="s">مستحق قريب: '+money(t.dueSoon)+'</div>'+
       '<div class="s">متأخر: '+money(t.overdue)+'</div>'+
-      '<div class="s">'+(lateN?lateN+' تاجر متأخر':'مفيش تاجر متأخر')+'</div></div>'+
-    '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.owedSuppliers,true).txt+'</div><div class="s" style="font-weight:800;color:'+(t.owedSuppliers>0.004?"var(--red)":(t.owedSuppliers<-0.004?"var(--green)":"var(--muted)"))+'">'+(t.owedSuppliers>0.004?"عليك":(t.owedSuppliers<-0.004?"دفعت زيادة":"متظبط"))+'</div>'+
+      '<div class="s">'+(lateN?lateN+' تاجر متأخر':'مفيش تاجر متأخر')+'</div>'+(t.overpaidTraders>0.004?'<div class="s" style="font-weight:800;color:var(--green)">دفعوا زيادة: '+money(t.overpaidTraders)+'</div>':'')+'</div>'+
+    '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.supOwedGross,true).txt+'</div><div class="s" style="font-weight:800;color:'+(t.supOwedGross>0.004?"var(--red)":(t.supCredit>0.004?"var(--green)":"var(--muted)"))+'">'+(t.supOwedGross>0.004?"عليك":(t.supCredit>0.004?"دفعت زيادة":"متظبط"))+'</div>'+
       '<div class="s">مستحق قريب: '+money(t.supDueSoon)+'</div>'+
       '<div class="s">متأخر: '+money(t.supOverdue)+'</div>'+
-      '<div class="s">'+(supLateN?supLateN+' مورد متأخر':'مفيش مورد متأخر')+'</div></div>'+
+      '<div class="s">'+(supLateN?supLateN+' مورد متأخر':'مفيش مورد متأخر')+'</div>'+(t.supCredit>0.004?'<div class="s" style="font-weight:800;color:var(--green)">دفعت زيادة: '+money(t.supCredit)+'</div>':'')+'</div>'+
   '</div>'+
   '<div class="hint" style="margin:8px 2px 12px">«ليك» فلوس عند التجار، و«عليك» فلوس للموردين. رقمين منفصلين — مش بيتخصموا من بعض.</div>';
   h+='<div class="grid2">'+
@@ -529,19 +535,21 @@ function viewHome(){
     lineRow("− مصاريف تانية",money(t.otherExp))+
     lineRow("الربح الصافي",money(t.net),"gold")+
   '</div>';
-  h+='<div class="card"><h2>ليك <span class="sub">'+money(Math.max(t.outstanding,0))+'</span></h2>'+
+  h+='<div class="card"><h2>ليك <span class="sub">'+money(t.receivable)+'</span></h2>'+
     lineRow("مستحق قريب (٧ أيام)",money(t.dueSoon))+
     lineRow("متأخر",money(t.overdue),"strong")+
     (t.dueLater?lineRow("بعد كده",money(t.dueLater)):"")+
     (t.nodue?lineRow("من غير ميعاد",money(t.nodue)):"")+
     (t.lateTraders.length?t.lateTraders.map(function(x){return lineRow(esc(x.name)+' · متأخر '+x.days+' يوم',money(x.amount));}).join(""):'<div class="empty">مفيش تاجر متأخر.</div>')+
+    (t.overpaidTraders>0.004?lineRow("دفعوا زيادة (رصيد ليهم)","+"+money(t.overpaidTraders),"sub"):"")+
   '</div>';
-  h+='<div class="card"><h2>عليك <span class="sub">'+money(Math.max(t.owedSuppliers,0))+'</span></h2>'+
+  h+='<div class="card"><h2>عليك <span class="sub">'+money(t.supOwedGross)+'</span></h2>'+
     lineRow("مستحق قريب (٧ أيام)",money(t.supDueSoon))+
     lineRow("متأخر",money(t.supOverdue),"strong")+
     (t.supDueLater?lineRow("بعد كده",money(t.supDueLater)):"")+
     (t.supNodue?lineRow("من غير ميعاد",money(t.supNodue)):"")+
     lineRow("إجمالي اللي دفعته للموردين",money(t.paidToSuppliers))+
+    (t.supCredit>0.004?lineRow("دفعت زيادة (رصيد ليك)",money(t.supCredit),"sub"):"")+
     (t.supList.length?t.supList.map(function(x){return lineRow(esc(x.name)+(x.overdue>0.004?' · متأخر '+x.days+' يوم':''),money(x.amount));}).join(""):'<div class="empty">مفيش مستحق للموردين.</div>')+
   '</div>';
   h+='<div class="card"><h2>التحصيل <span class="sub">'+money(t.collected)+'</span></h2>';
@@ -612,7 +620,7 @@ function viewOrders(){
       '<button class="iconbtn" data-act="editOrder" data-id="'+o.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="order" data-id="'+o.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش أوردرات لسه.</div>';
-  return strip([{k:"أوردرات",v:qn(t0.orders)},{k:"مبيعات",v:money(t0.revenue)},{k:"كاش",v:money(cashTot),cls:"g"},{k:"آجل",v:money(creditTot)},{k:"متأخر",v:money(t0.overdue),cls:t0.overdue>0?"r":""}])+
+  return strip([{k:"أوردرات مكتملة",v:qn(t0.orders)},{k:"مبيعات",v:money(t0.revenue)},{k:"كاش",v:money(cashTot),cls:"g"},{k:"آجل",v:money(creditTot)},{k:"متأخر",v:money(t0.overdue),cls:t0.overdue>0?"r":""}])+
     '<div class="card"><h2>الأوردرات <span class="sub">'+list.length+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newOrder">＋ أوردر جديد</button></div></div>';
 }
@@ -687,20 +695,21 @@ function viewStock(){
       '</div>'+
       '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div></div></div>';
   }).join(""):'<div class="empty">ضيف منتجاتك الأول.</div>';
-  var boxes=0, adj=0;
-  list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.keepP+sx.keepW;adj+=(sx.adjP||0)+(sx.adjW||0);});
+  var boxes=0, adj=0, shownShort=0, shownShortQty=0;
+  list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.keepP+sx.keepW;adj+=(sx.adjP||0)+(sx.adjW||0);
+    if(sx.shortP+sx.shortW>0.004){shownShort++;shownShortQty+=sx.shortP+sx.shortW;}});
   var movedIn=0, movedOut=0;
   S.purchases.forEach(function(pp){movedIn+=num(pp.qty);});
   S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){movedOut+=num(l.qty);});});
   var chips=[{k:"منتجات",v:qn(list.length)},{k:"علب متبقية",v:qn(boxes)},{k:"قيمة المخزون",v:money(t.stock)}];
-  if(t.shortCount)chips.push({k:"ناقص",v:qn(t.shortQty),cls:"r"});
+  if(shownShort)chips.push({k:"ناقص",v:qn(shownShortQty),cls:"r"});
   return strip(chips)+
     '<div class="card"><h2>المخزون <span class="sub">'+money(t.stock)+'</span></h2>'+
     '<div class="hint" style="margin-top:0">البضاعة بس: كل منتج وكام علبة باقية وقيمتها وتكلفتها. اتجاب '+qn(movedIn)+' علبة · اتباع '+qn(movedOut)+(adj?' · تعديل '+qn(adj):'')+'.</div>'+
-    (t.shortCount?'<div class="hint" style="color:var(--red);font-weight:700">في '+qn(t.shortCount)+' منتج اتباع أكتر ما اتجاب ('+qn(t.shortQty)+' علبة ناقصة). الناقص مش محسوب في قيمة المخزون — لو ده مش صح، سجّل المشترى الناقص.</div>':'')+
+    (shownShort?'<div class="hint" style="color:var(--red);font-weight:700">في '+qn(shownShort)+' منتج اتباع أكتر ما اتجاب ('+qn(shownShortQty)+' علبة ناقصة). الناقص مش محسوب في قيمة المخزون — لو ده مش صح، سجّل المشترى الناقص.</div>':'')+
     (body||'<div class="empty">ضيف منتجاتك الأول.</div>')+
     '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
-    (t.archivedCount?'<div class="line"><span class="lbl">مؤرشف (مش في القايمة)</span><span class="val">'+qn(t.archivedCount)+' منتج · '+money(t.stockArchived)+'</span></div>':'')+
+    (t.archivedCount?'<div class="line"><span class="lbl">مؤرشف (مش في القايمة)</span><span class="val">'+qn(t.archivedCount)+' منتج · '+money(t.stockArchived)+(t.shortQty-shownShortQty>0.004?' · ناقص '+qn(t.shortQty-shownShortQty)+' علبة':'')+'</span></div>':'')+
     '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
 }
 
@@ -724,14 +733,13 @@ function viewSales(){
       '<button class="iconbtn" data-act="invoice" data-id="'+o.id+'">فاتورة</button>'+
       '<button class="iconbtn" data-act="editOrder" data-id="'+o.id+'">تعديل</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش مبيعات لسه.</div>';
-  return strip([{k:"إجمالي المبيعات",v:money(t.revenue)},{k:"ليا عند العملاء",v:money(Math.max(t.outstanding,0)),cls:"g"},{k:"كاش",v:money(cashTot),cls:"g"},{k:"آجل",v:money(creditTot)},{k:"متأخر",v:money(t.overdue),cls:t.overdue>0?"r":""}])+
+  return strip([{k:"إجمالي المبيعات",v:money(t.revenue)},{k:"ليا عند العملاء",v:money(t.receivable),cls:"g"},{k:"كاش",v:money(cashTot),cls:"g"},{k:"آجل",v:money(creditTot)},{k:"متأخر",v:money(t.overdue),cls:t.overdue>0?"r":""}])+
     '<div class="card"><h2>المبيعات <span class="sub">'+money(t.revenue)+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newOrder">＋ أوردر جديد</button></div></div>';
 }
 
 function viewSuppliers(){
   var t=totals();
-  var bal=signedMoney(t.owedSuppliers,true);
   var rows=S.suppliers.map(function(sp){
     var l=supplierStats(sp.id);
     var b=signedMoney(l.balance,true);
@@ -753,7 +761,13 @@ function viewSuppliers(){
       '<div class="a"><div class="num" style="color:'+(orph.balance>0.004?"var(--red)":"var(--muted)")+'">'+money(orph.balance)+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button class="iconbtn" data-goto="purchases">افتح المشتريات</button></div></div></div>';
   }
-  return strip([{k:"المشتريات",v:money(t.purchases)},{k:(t.owedSuppliers>0.004?"عليك للموردين":(t.owedSuppliers<-0.004?"دفعت زيادة للموردين":"الرصيد للموردين")),v:bal.txt,cls:bal.cls},{k:"مدفوع",v:money(t.paidToSuppliers),cls:"g"},{k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""}])+
+  var schips=[{k:"المشتريات",v:money(t.purchases)}];
+  if(t.supOwedGross>0.004)schips.push({k:"عليك للموردين",v:signedMoney(t.supOwedGross,true).txt,cls:"r"});
+  else schips.push({k:"الرصيد للموردين",v:money(0)});
+  if(t.supCredit>0.004)schips.push({k:"دفعت زيادة",v:money(t.supCredit),cls:"g"});
+  schips.push({k:"مدفوع",v:money(t.paidToSuppliers),cls:"g"});
+  schips.push({k:"متأخر",v:money(t.supOverdue),cls:t.supOverdue>0?"r":""});
+  return strip(schips)+
     '<div class="card"><h2>الموردين <span class="sub">'+S.suppliers.length+'</span></h2>'+
     (rows||'<div class="empty">ضيف موردينك الأول.</div>')+orphRow+
     '<div class="actions"><button class="btn gold" data-act="newPurchase">＋ فاتورة مشتريات</button><button class="btn ghost" data-act="newSupplier">＋ ضيف مورد</button><button class="btn ghost" data-act="newSupPay">＋ دفعة مورد</button></div>'+
@@ -779,7 +793,7 @@ function viewSuppliers(){
 function viewPurchases(){
   var list=S.purchases.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");});
   var tt=totals();
-  return strip([{k:"مشتريات",v:money(tt.purchases)},{k:"مدفوع",v:money(tt.paidToSuppliers),cls:"g"},{k:"متبقي",v:money(tt.owedSuppliers),cls:tt.owedSuppliers>0?"r":""}])+
+  return strip([{k:"مشتريات",v:money(tt.purchases)},{k:"مدفوع",v:money(tt.paidToSuppliers),cls:"g"},{k:(tt.owedSuppliers<-0.004?"دفعت زيادة":"متبقي"),v:money(Math.abs(tt.owedSuppliers)),cls:tt.owedSuppliers>0.004?"r":""}])+
   simpleList("المشتريات",list,function(p){
     var k=p.kind==="power"?"باورد":"بلانو";
     var badge=isCash(p)?'<span class="tag ok">كاش</span>':('<span class="tag">آجل'+(p.due?' · مستحق '+dmy(p.due):'')+'</span>');
@@ -1050,7 +1064,7 @@ function newPaymentForm(presetTrader){
     '<div class="actions"><button class="btn" id="paySave">احفظ الدفعة</button></div>');
   function hint(){
     var st=traderStats($("#payTrader").value);
-    $("#payHint").textContent="عليه دلوقتي: "+money(st.balance)+" ج.م";
+    $("#payHint").textContent=(st.balance<-0.004?("دفع زيادة — رصيد ليه: "+money(-st.balance)):("عليه دلوقتي: "+money(st.balance)))+" ج.م";
   }
   $("#payTrader").onchange=hint; hint();
   $("#paySave").onclick=function(){
@@ -1090,7 +1104,7 @@ function newSupplierPaymentForm(presetSup){
     '<label>ملاحظات (اختياري)</label><input id="spNote">'+
     '<div class="hint" id="spHint"></div>'+
     '<div class="actions"><button class="btn" id="spSave">احفظ الدفعة</button></div>');
-  function hint(){var l=supplierStats($("#spSup").value);$("#spHint").textContent="عليك له دلوقتي: "+money(l.balance)+" ج.م";}
+  function hint(){var l=supplierStats($("#spSup").value);$("#spHint").textContent=(l.balance<-0.004?("دفعت له زيادة — رصيد ليك: "+money(-l.balance)):("عليك له دلوقتي: "+money(l.balance)))+" ج.م";}
   $("#spSup").onchange=hint; hint();
   $("#spSave").onclick=function(){
     var amt=num($("#spAmt").value); if(amt<=0){alert("اكتب المبلغ");return;}
@@ -1116,15 +1130,15 @@ function viewSuppay(){
     return '<span class="pill">'+m+": "+money(v)+'</span>';
   }).join("");
   var mchips2=METHODS.map(function(m){var vv=0;S.supplierPayments.forEach(function(x){if(x.method===m)vv+=num(x.amount);});return {k:m,v:money(vv)};});
-  return strip([{k:"مدفوع للموردين",v:money(t.supPaid),cls:"g"},{k:"الباقي عليك",v:money(t.owedSuppliers),cls:"r"}].concat(mchips2))+
+  return strip([{k:"مدفوع للموردين",v:money(t.supPaid),cls:"g"},{k:(t.owedSuppliers<-0.004?"دفعت زيادة":"الباقي عليك"),v:money(Math.abs(t.owedSuppliers)),cls:(t.owedSuppliers<-0.004?"g":"r")}].concat(mchips2))+
     '<div class="card"><h2>دفعات الموردين <span class="sub">'+money(t.supPaid)+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newSupPay">＋ سجّل دفعة مورد</button></div>'+
     '<div style="margin-top:10px">'+split+'</div></div>'+
-    '<div class="card"><h2>عليك للموردين <span class="sub">'+money(t.owedSuppliers)+'</span></h2>'+
+    '<div class="card"><h2>عليك للموردين <span class="sub">'+money(Math.abs(t.owedSuppliers))+'</span></h2>'+
     lineRow("إجمالي المشتريات",money(t.purchases))+
     lineRow("مشتريات مدفوعة كاش",money(t.purchasesCash))+
     lineRow("دفعات الموردين",money(t.supPaid))+
-    lineRow("الباقي عليك",money(t.owedSuppliers),"gold")+
+    lineRow(t.owedSuppliers<-0.004?"دفعت زيادة (رصيد ليك)":"الباقي عليك",money(Math.abs(t.owedSuppliers)),"gold")+
     (t.orphanCount?'<div class="hint" style="margin-top:6px;color:var(--red);font-weight:700">في '+qn(t.orphanCount)+' فاتورة مشتريات من غير مورد ('+money(t.orphanBought)+') — داخلة في «الباقي عليك»، بس مش مربوطة بمورد.</div>':'')+
     '<div class="hint" style="margin-top:6px">ده رقم منفصل تمامًا عن «ليك» عند التجار — مش بيتخصم من بعض.</div></div>';
 }
@@ -1307,13 +1321,23 @@ function orderEditForm(id){
   $("#eoDays").oninput=function(){$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value));};
   $("#eoSave").onclick=function(){
     var pay=$("#eoPay").value;
+    var wasCash=o.pay==="كاش";
+    var leftNow=orderTotal(o);
+    if(wasCash){
+      /* أوردر كاش أصلاً: نفضل على نفس مبلغ الدفعة التلقائية بدل ما نضاعفه */
+      var oldAuto=null;
+      S.payments.forEach(function(p){if(p.orderId===o.id)oldAuto=num(p.amount);});
+      if(oldAuto!==null)leftNow=oldAuto;
+    } else {
+      var rr0=orderLedgerMap()[o.id]; if(rr0)leftNow=Math.max(rr0.left,0);
+    }
     o.pay=pay;
     o.status=$("#eoStatus").value;
     o.note=$("#eoNote").value.trim();
     o.due=pay==="آجل"?($("#eoDue").value||addDays(o.date||todayISO(),30)):"";
     S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
-    if(pay==="كاش"&&isDone(o)){
-      S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:orderTotal(o),method:$("#eoMethod").value,
+    if(pay==="كاش"&&isDone(o)&&leftNow>0.004){
+      S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:leftNow,method:$("#eoMethod").value,
         note:"دفعة أوردر #"+o.no+" (كاش)",orderId:o.id,auto:1});
     }
     save();closeSheet();render();
