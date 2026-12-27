@@ -179,7 +179,19 @@ details.card[open]>summary::after{transform:rotate(-90deg)}
 var OLD_KEY="lensaura.wholesale.v1", STORE_KEY="lensaura.hesabat.v2", APP=2, KDF_ITERS=250000, PIN_LEN=6, STORE_PHONE="01044606600", STORE_NAME="Lens Aura";
 var S=null, VIEW="home", draftLines=null, promptDismissed=false, promptShown=false;
 var plOpen=false, gsTimer=null;
-var METHODS=["كاش","فيزا","محفظة","انستاباي","تاني"];
+var METHODS=["كاش","انستاباي"];
+/* أي وسيلة قديمة (فيزا/محفظة/تاني) لسه بتظهر باسمها في الكشوف والدفعات القديمة */
+function allMethods(){
+  var out=METHODS.slice();
+  function add(m){
+    m=String(m||"").trim();
+    if(!m)return;
+    if(out.indexOf(m)<0)out.push(m);
+  }
+  S.payments.forEach(function(p){add(p.method);});
+  S.supplierPayments.forEach(function(p){add(p.method);});
+  return out;
+}
 
 function $(s,r){return (r||document).querySelector(s);}
 function money(n){n=Number(n)||0;if(Math.abs(n)<0.005)n=0;return n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -438,13 +450,22 @@ function traderName(id){var t=byId(S.traders,id);return t?t.name:"(عميل مح
 /* ---------- invoice ---------- */
 function invoiceText(o){
   var t=byId(S.traders,o.traderId);
-  var L=["فاتورة "+STORE_NAME,"رقم: "+o.no,"التاريخ: "+dmy(o.date),"العميل: "+(t?t.name:"")];
+  var L=["دي تفاصيل فاتورتك رقم "+o.no+" بتاريخ "+dmy(o.date)+":"];
+  L.push("العميل: "+(t?t.name:""));
   (o.lines||[]).forEach(function(l){
     var kind=l.kind==="power"?"باورد":"بلانو";
-    L.push("- "+prodName(l.productId)+" ("+kind+") — "+qn(l.qty)+" علبة × "+money(l.price)+" = "+money(num(l.qty)*num(l.price))+" ج.م");
+    L.push("• "+prodName(l.productId)+" ("+kind+") — "+qn(l.qty)+" علبة × "+money(l.price)+" = "+money(num(l.qty)*num(l.price))+" ج.م");
   });
   L.push("الإجمالي: "+money(orderTotal(o))+" ج.م");
-  L.push("شكراً لتعاملكم معانا");
+  if(isCash(o)){
+    L.push("تم السداد كاش ✓");
+  } else {
+    var row=orderLedgerMap()[o.id];
+    var left=row?Math.max(num(row.left),0):orderTotal(o);
+    if(left<=0.004)L.push("الفاتورة دي متدفعة بالكامل ✓");
+    else L.push("الباقي "+money(left)+" ج.م"+(o.due?" مستحق "+dmy(o.due):"")+"، وتقدر تسدد كاش أو إنستاباي.");
+  }
+  L.push("لو محتاج أي تفاصيل أو تعديل في الفاتورة، أنا تحت أمرك.");
   L.push(STORE_NAME);
   return L.join("\n");
 }
@@ -519,7 +540,7 @@ function viewReports(){
     (t.prodNoCost?'<div class="hint" style="color:var(--red);font-weight:700">في '+t.prodNoCost+' صنف من غير تكلفة — الربح فوق ممكن يكون أعلى من الحقيقي. سجّل مشترياته أو تكلفته اليدوية.</div>':'')+
     '<div class="hint">'+cmp(r.sales,pv.sales)+' في المبيعات · '+cmp(r.net,pv.net)+' في الربح</div></div>';
   h+='<div class="card"><h2>التحصيل بالطريقة</h2>';
-  METHODS.forEach(function(m){h+=lineRow("— "+m,money(r.byMethod[m]||0),"sub");});
+  allMethods().forEach(function(m){h+=lineRow("— "+m,money(r.byMethod[m]||0),"sub");});
   h+='<div class="hint">الشهر ده: '+money(r.collected)+' · الشهر اللي فات: '+money(pv.collected)+'</div></div>';
   var tp=topOf(r.topT,3);
   h+='<div class="card"><h2>أكبر العملاء (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
@@ -841,7 +862,7 @@ function viewPayments(){
       '<button class="iconbtn" data-act="del" data-kind="payment" data-id="'+p.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش دفعات لسه.</div>';
   var t2=totals();
-  var mchips=METHODS.map(function(m){return {k:m,v:money(t2.byMethod[m]||0)};});
+  var mchips=allMethods().map(function(m){return {k:m,v:money(t2.byMethod[m]||0)};});
   return strip([{k:"المحصّل",v:money(t2.collected),cls:"g"}].concat(mchips))+
     '<div class="card"><h2>الدفعات <span class="sub">'+money(t2.collected)+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newPayment">＋ سجّل دفعة</button></div></div>';
@@ -1346,7 +1367,12 @@ document.addEventListener("input",function(e){
 /* ---------- options ---------- */
 function optProducts(sel){return S.products.map(function(p){return '<option value="'+p.id+'"'+(p.id===sel?" selected":"")+'>'+esc(p.name)+'</option>';}).join("");}
 function optTraders(sel){return S.traders.map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?" selected":"")+'>'+esc(t.name)+'</option>';}).join("");}
-function optMethods(sel){return METHODS.map(function(m){return '<option'+(m===sel?" selected":"")+'>'+m+'</option>';}).join("");}
+function optMethods(sel){
+  /* الاختيارات الجديدة: كاش وإنستاباي بس. وسيلة قديمة بتظهر بس لما بتعدّل حركة مسجلة بيها */
+  var list=METHODS.slice();
+  if(sel&&list.indexOf(sel)<0)list.push(sel);
+  return list.map(function(m){return '<option'+(m===sel?" selected":"")+'>'+esc(m)+'</option>';}).join("");
+}
 
 /* ---------- forms ---------- */
 function traderForm(existing){
@@ -1802,11 +1828,11 @@ function viewSuppay(){
       '<button class="iconbtn" data-act="del" data-kind="supPayment" data-id="'+p.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش دفعات للموردين لسه.</div>';
   var t=totals();
-  var split=METHODS.map(function(m){
+  var split=allMethods().map(function(m){
     var v=0; S.supplierPayments.forEach(function(x){if(x.method===m)v+=num(x.amount);});
-    return '<span class="pill">'+m+": "+money(v)+'</span>';
+    return '<span class="pill">'+esc(m)+": "+money(v)+'</span>';
   }).join("");
-  var mchips2=METHODS.map(function(m){var vv=0;S.supplierPayments.forEach(function(x){if(x.method===m)vv+=num(x.amount);});return {k:m,v:money(vv)};});
+  var mchips2=allMethods().map(function(m){var vv=0;S.supplierPayments.forEach(function(x){if(x.method===m)vv+=num(x.amount);});return {k:m,v:money(vv)};});
   return strip([{k:"مدفوع للموردين",v:money(t.supPaid),cls:"g"},{k:(t.owedSuppliers<-0.004?"دفعت زيادة":"الباقي عليك"),v:money(Math.abs(t.owedSuppliers)),cls:(t.owedSuppliers<-0.004?"g":"r")}].concat(mchips2))+
     '<div class="card"><h2>دفعات الموردين <span class="sub">'+money(t.supPaid)+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="newSupPay">＋ سجّل دفعة مورد</button></div>'+
