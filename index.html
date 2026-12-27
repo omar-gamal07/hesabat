@@ -1194,7 +1194,8 @@ function viewSuppliers(){
     var b=signedMoney(l.balance,true);
     return '<div class="row"><div style="min-width:0"><div class="t"><button class="link" data-act="supStatement" data-id="'+sp.id+'">'+esc(sp.name)+'</button>'+(sp.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
       '<div class="s">'+(sp.phone?esc(sp.phone):"مفيش تليفون")+' · اشترى '+money(l.bought)+' · دفع '+money(l.paid)+'</div>'+
-      '<div class="s"'+(l.overdue>0.004?' style="color:var(--red);font-weight:700"':'')+'>'+(l.nextDue?("مستحق: "+dmy(l.nextDue)+(l.maxLate>0?" · متأخر "+l.maxLate+" يوم":"")):"مفيش استحقاق")+'</div></div>'+
+      '<div class="s"'+(l.overdue>0.004?' style="color:var(--red);font-weight:700"':'')+'>'+(l.nextDue?("مستحق: "+dmy(l.nextDue)+(l.maxLate>0?" · متأخر "+l.maxLate+" يوم":"")):"مفيش استحقاق")+'</div>'+
+      '<div class="s">'+(()=>{var lp=lastSupPayment(sp.id).last;return lp?("آخر دفعة: "+dmy(lp.date)+" · "+money(lp.amount)):"مفيش دفعات مسجلة";})()+'</div></div>'+
       '<div class="a"><div class="num" style="color:'+(b.cls==="r"?"var(--red)":(b.cls==="g"?"var(--green)":"var(--muted)"))+'">'+b.txt+'</div>'+
       '<div class="s" style="font-weight:800;color:'+(b.cls==="r"?"var(--red)":(b.cls==="g"?"var(--green)":"var(--muted)"))+'">'+(l.balance>0.004?"عليك":(l.balance<-0.004?"دفعت زيادة":"متظبط"))+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+
@@ -1591,6 +1592,16 @@ function supBalTxt(v){
   if(v<-0.004)return money(-v)+" ليك";
   return money(0);
 }
+function lastSupPayment(sid){
+  var best=null, n=0, total=0;
+  S.supplierPayments.forEach(function(p){
+    var ok=(sid==="__orphan")?!byId(S.suppliers,p.supplierId):(p.supplierId===sid);
+    if(!ok)return;
+    n++; total+=num(p.amount);
+    if(!best||(p.date||"")>=(best.date||""))best={date:p.date||"",amount:num(p.amount),method:p.method||""};
+  });
+  return {last:best,count:n,total:total};
+}
 function viewSupStatement(){
   var isOrph=supViewId==="__orphan";
   var sp=isOrph?null:byId(S.suppliers,supViewId);
@@ -1635,7 +1646,24 @@ function viewSupStatement(){
       '<button class="btn ghost small" data-act="editSupplier" data-id="'+sp.id+'">تعديل المورد</button></div></div>';
   var chips=[{k:"اشترى",v:money(l.bought)},{k:"دفع",v:money(l.paid),cls:"g"},
     {k:(l.balance<-0.004?"دفعت زيادة":"الباقي عليك"),v:money(Math.abs(l.balance)),cls:l.balance>0.004?"r":"g"}];
-  return head+strip(chips)+
+  var pi=lastSupPayment(isOrph?"__orphan":supViewId);
+  var lastTxt=pi.last
+    ? (dmy(pi.last.date)+' · '+money(pi.last.amount)+' ج.م · '+esc(pi.last.method)+' · من '+daysSince(pi.last.date)+' يوم')
+    : 'مفيش دفعات مسجلة للمورد ده';
+  var dueTxt=l.balance>0.004
+    ? ((l.overdue>0.004?'متأخر '+money(l.overdue)+(l.maxLate>0?' ('+l.maxLate+' يوم)':''):'مفيش متأخر')
+       +(l.nextDue?' · أقرب استحقاق '+dmy(l.nextDue):''))
+    : 'مفيش حاجة عليك';
+  var sumCard='<div class="card"><h2>الخلاصة</h2>'+
+    lineRow("إجمالي المشتريات",money(l.bought))+
+    lineRow("دفعت كاش مع الفواتير",money(l.cashPaid),"sub")+
+    lineRow("دفعات مسجلة ("+qn(pi.count)+")",money(pi.total),"sub")+
+    lineRow("إجمالي اللي دفعته",money(l.paid),"strong")+
+    lineRow("آخر دفعة",lastTxt,"sub")+
+    lineRow(l.balance<-0.004?"دفعت زيادة":"الباقي عليك",money(Math.abs(l.balance)),"gold")+
+    lineRow("حالة الاستحقاق",dueTxt,"sub")+
+    '</div>';
+  return head+strip(chips)+sumCard+
     '<div class="card"><h2>الفواتير والدفعات <span class="sub">'+qn(l.count)+' فاتورة</span></h2>'+
     (body||'<div class="empty">مفيش فواتير للمورد ده لسه.</div>')+
     '<div class="line"><span class="lbl">الباقي دلوقتي</span><span class="val">'+supBalTxt(l.balance)+'</span></div>'+
