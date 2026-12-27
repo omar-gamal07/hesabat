@@ -184,6 +184,8 @@ function receiptText(p){
   return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"التاجر: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
 }
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
+/* أي سطر بيعدّله هو بيبقى بياناته — بيطلع من «مثال» */
+function clearEx(o){if(o&&o.ex)delete o.ex;}
 
 /* ---------- seed ---------- */
 function seed(){
@@ -883,7 +885,7 @@ function traderForm(existing){
     var n=$("#tName").value.trim(); if(!n){alert("اكتب اسم التاجر");return;}
     var ph=normPhone($("#tPhone").value);
     if($("#tPhone").value.trim()&&!ph){alert("التليفون مش مفهوم. اكتبه زي 01012345678");return;}
-    if(isEdit){existing.name=n;existing.phone=ph;}
+    if(isEdit){existing.name=n;existing.phone=ph;clearEx(existing);}
     else S.traders.push({id:uid(),name:n,phone:ph});
     save();closeSheet();
   };
@@ -903,12 +905,12 @@ function productForm(existing){
   $("#npSave").onclick=function(){
     var n=$("#npName").value.trim(); if(!n){alert("اكتب اسم المنتج");return;}
     var cp=num($("#npCostP").value), cw=num($("#npCostW").value);
-    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();existing.costP=cp;existing.costW=cw;}
+    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();existing.costP=cp;existing.costW=cw;clearEx(existing);}
     else S.products.push({id:uid(),name:n,brand:$("#npBrand").value.trim(),costP:cp,costW:cw});
     save();closeSheet();render();
   };
   if(isEdit&&$("#npArch"))$("#npArch").onclick=function(){
-    existing.archived=!existing.archived; save(); closeSheet(); render();
+    existing.archived=!existing.archived; clearEx(existing); save(); closeSheet(); render();
     alert(existing.archived?"المنتج اتأرشف — حساباته لسه موجودة":"المنتج رجع للمخزون");
   };
 }
@@ -1072,7 +1074,7 @@ function supplierForm(existing){
   $("#sSave").onclick=function(){
     var n=$("#sName").value.trim(); if(!n){alert("اكتب اسم المورد");return;}
     var ph=$("#sPhone").value.trim()?normPhone($("#sPhone").value):"";
-    if(isEdit){existing.name=n;existing.phone=ph;existing.note=$("#sNote").value.trim();}
+    if(isEdit){existing.name=n;existing.phone=ph;existing.note=$("#sNote").value.trim();clearEx(existing);}
     else S.suppliers.push({id:uid(),name:n,phone:ph,note:$("#sNote").value.trim()});
     save();closeSheet();
   };
@@ -1375,6 +1377,7 @@ function editPurchaseForm(id){
     if(!newSup&&!confirm("الفاتورة دي هتبقى من غير مورد — هتتحسب في «بدون مورد» جوه حساب الموردين. تحب تحفظها كده؟"))return;
     x.qty=q; x.unitCost=num($("#epCost").value); x.supplierId=newSup;
     x.pay=$("#epPay").value; x.due=x.pay==="آجل"?($("#epDue").value||""):"";
+    clearEx(x);
     save();closeSheet();render();
   };
 }
@@ -1392,6 +1395,7 @@ function editPaymentForm(id){
     var amt=num($("#eyAmt").value); if(amt<=0){alert("اكتب المبلغ");return;}
     x.date=$("#eyDate").value||todayISO(); x.traderId=$("#eyTrader").value; x.amount=amt;
     x.method=$("#eyMethod").value; x.note=$("#eyNote").value.trim();
+    clearEx(x);
     save();closeSheet();render();
   };
 }
@@ -1410,6 +1414,7 @@ function editSupPayForm(id){
     if(!$("#esSup").value){alert("اختار المورد");return;}
     x.date=$("#esDate").value||todayISO(); x.supplierId=$("#esSup").value; x.amount=amt;
     x.method=$("#esMethod").value; x.note=$("#esNote").value.trim();
+    clearEx(x);
     save();closeSheet();render();
   };
 }
@@ -1448,6 +1453,7 @@ function orderEditForm(id){
     o.status=$("#eoStatus").value;
     o.note=$("#eoNote").value.trim();
     o.due=pay==="آجل"?($("#eoDue").value||addDays(o.date||todayISO(),30)):"";
+    clearEx(o);
     S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
     if(pay==="كاش"&&isDone(o)&&leftNow>0.004){
       S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:leftNow,method:$("#eoMethod").value,
@@ -1947,11 +1953,26 @@ document.addEventListener("change",function(e){
   if(e.target&&e.target.id==="impFile"&&e.target.files&&e.target.files[0])importData(e.target.files[0]);
 });
 function delExamples(){
-  if(!confirm("هيتم مسح السطور المعلّمة «مثال» فقط. تمام؟"))return;
-  ["products","traders","suppliers","purchases","orders","payments","supplierPayments","adjustments","ads","expenses"].forEach(function(k){
-    S[k]=S[k].filter(function(x){return !x.ex;});
+  var keepP={},keepT={},keepS={};
+  S.purchases.forEach(function(p){if(!p.ex){keepP[p.productId]=1;keepS[p.supplierId]=1;}});
+  S.orders.forEach(function(o){if(!o.ex){keepT[o.traderId]=1;(o.lines||[]).forEach(function(l){keepP[l.productId]=1;});}});
+  S.payments.forEach(function(p){if(!p.ex)keepT[p.traderId]=1;});
+  S.supplierPayments.forEach(function(p){if(!p.ex)keepS[p.supplierId]=1;});
+  (S.adjustments||[]).forEach(function(a){if(!a.ex)keepP[a.productId]=1;});
+  var keepMap={products:keepP,traders:keepT,suppliers:keepS};
+  var kinds=[["products","منتج"],["traders","تاجر"],["suppliers","مورد"],["purchases","فاتورة مشتريات"],["orders","أوردر"],["payments","دفعة"],["supplierPayments","دفعة مورد"],["adjustments","تعديل مخزون"],["ads","إعلان"],["expenses","مصروف"]];
+  var plan={},lines=[],total=0,kept=0;
+  kinds.forEach(function(k){
+    var keep=keepMap[k[0]];
+    plan[k[0]]=S[k[0]].filter(function(x){return x.ex&&!(keep&&keep[x.id]);});
+    /* السطر المعلّم اللي بيانات حقيقية بتشاور عليه بيبقى بيانات، مش مثال */
+    if(keep)S[k[0]].forEach(function(x){if(x.ex&&keep[x.id]){clearEx(x);kept++;}});
+    if(plan[k[0]].length){lines.push("• "+plan[k[0]].length+" "+k[1]);total+=plan[k[0]].length;}
   });
-  save();alert("اتمسحت الأمثلة ✓");
+  if(!total){alert("مفيش سطور معلّمة «مثال» تتشال.");return;}
+  if(!confirm("هيتم مسح "+total+" سطر مثال نهائيًا:\n"+lines.join("\n")+(kept?"\n\nو"+kept+" سطر كان معلّم «مثال» بس بياناتك بتستخدمه — هيفضل ومش هيتشال.":"")+"\n\nتكمل؟"))return;
+  kinds.forEach(function(k){var gone=plan[k[0]];S[k[0]]=S[k[0]].filter(function(x){return gone.indexOf(x)<0;});});
+  save();alert("اتمسح "+total+" سطر مثال ✓");
 }
 function wipe(){
   if(!confirm("هيتم مسح كل البيانات نهائيًا. متأكد؟"))return;
