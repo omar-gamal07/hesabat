@@ -899,7 +899,10 @@ function viewStock(){
     if(sx.shortP+sx.shortW>0.004){shownShort++;shownShortQty+=sx.shortP+sx.shortW;}});
   var chips=[{k:"منتجات",v:qn(list.length)},{k:"علب متبقية",v:qn(boxes)},{k:"قيمة المخزون",v:money(t.stock)}];
   if(shownShort)chips.push({k:"ناقص",v:qn(shownShortQty),cls:"r"});
-  return strip(chips)+
+  var al=stockAlerts();
+  var alBanner=(al.out.length||al.low.length)?
+    '<div class="banner" style="margin-bottom:12px"><div><b>'+qn(al.out.length+al.low.length)+' منتج محتاج نظرة</b><br>'+qn(al.out.length)+' خلصان · '+qn(al.low.length)+' قرب يخلص</div><button data-goto="alerts">اعرض التنبيهات</button></div>':'';
+  return strip(chips)+alBanner+
     '<div class="card"><h2>المخزون</h2>'+
     (body||'<div class="empty">ضيف منتجاتك الأول.</div>')+
     (arch.length?'<div class="txh" style="margin-top:14px">مؤرشف (مخفي عن القايمة، مش متمسوح) · '+qn(arch.length)+' منتج · '+money(t.stockArchived)+'</div>'+
@@ -915,6 +918,60 @@ function simpleList(title,list,renderOne,addAct,addLabel){
   return '<div class="card"><h2>'+title+' <span class="sub">'+list.length+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="'+addAct+'">＋ '+addLabel+'</button></div></div>';
 }
+/* ---------- تنبيهات المخزون ---------- */
+var LOW_PCT=0.2, STALE_DAYS=30;
+function stockAlerts(){
+  var res={out:[],low:[],stale:[]};
+  S.products.forEach(function(p){
+    if(p.archived)return;
+    var st=productStats(p.id), keep=st.keepP+st.keepW, bought=st.pQty+st.wQty;
+    if(bought+st.soldP+st.soldW<=0)return;
+    var lastSale=null;
+    S.orders.forEach(function(o){
+      if(!isDone(o))return;
+      (o.lines||[]).forEach(function(l){
+        if(l.productId===p.id&&(!lastSale||(o.date||"")>lastSale))lastSale=o.date||"";
+      });
+    });
+    var rec={p:p,keep:keep,bought:bought,lastSale:lastSale,short:st.shortP+st.shortW};
+    if(keep<=0.004)res.out.push(rec);
+    else if(bought>0&&keep<=Math.max(1,bought*LOW_PCT))res.low.push(rec);
+    var low=keep>0.004&&bought>0&&keep<=Math.max(1,bought*LOW_PCT);
+    if(keep>0.004&&!low&&(!lastSale||daysSince(lastSale)>=STALE_DAYS))res.stale.push(rec);
+  });
+  res.out.sort(function(a,b){return a.p.name.localeCompare(b.p.name,"ar");});
+  res.low.sort(function(a,b){return a.keep-b.keep;});
+  res.stale.sort(function(a,b){return (a.lastSale||"").localeCompare(b.lastSale||"");});
+  return res;
+}
+function alertRow(r,kind){
+  var when=r.lastSale?("آخر بيع "+dmy(r.lastSale)+" (من "+daysSince(r.lastSale)+" يوم)"):"مبيعتش ولا مرة";
+  var sub=kind==="out"?(r.short>0.004?"ناقص "+qn(r.short)+" علبة — اتباع أكتر ما اتجاب":when)
+        :kind==="low"?(when)
+        :("متبقي "+qn(r.keep)+" علبة · "+when);
+  return '<div class="row"><div style="min-width:0"><div class="t">'+esc(r.p.name)+'</div><div class="s">'+sub+'</div></div>'+
+    '<div class="a"><div class="num">'+qn(r.keep)+' علبة</div><div class="s">متبقي</div>'+
+    '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
+    '<button class="iconbtn" data-act="newPurchase">＋ مشترى</button>'+
+    '<button class="iconbtn" data-act="productView" data-id="'+r.p.id+'">افتح</button></div></div></div>';
+}
+function viewAlerts(){
+  var a=stockAlerts();
+  var chips=[{k:"خلصان",v:qn(a.out.length),cls:a.out.length?"r":""},
+             {k:"قرب يخلص",v:qn(a.low.length),cls:a.low.length?"":"g"},
+             {k:"من غير بيع "+STALE_DAYS+" يوم",v:qn(a.stale.length),cls:a.stale.length?"":"g"}];
+  return strip(chips)+
+    '<div class="card"><h2>خلصان <span class="sub">'+qn(a.out.length)+' منتج</span></h2>'+
+    '<div class="hint" style="margin-top:0">المتبقي صفر أو أقل. لو عندك منه في البيت سجّل الجرد.</div>'+
+    (a.out.length?a.out.map(function(r){return alertRow(r,"out");}).join(""):'<div class="empty">مفيش حاجة خلصت ✓</div>')+'</div>'+
+    '<div class="card"><h2>قرب يخلص <span class="sub">'+qn(a.low.length)+' منتج</span></h2>'+
+    '<div class="hint" style="margin-top:0">المتبقي أقل من خُمس اللي جبته.</div>'+
+    (a.low.length?a.low.map(function(r){return alertRow(r,"low");}).join(""):'<div class="empty">مفيش حاجة قربت تخلص ✓</div>')+'</div>'+
+    '<div class="card"><h2>من غير بيع من '+STALE_DAYS+' يوم <span class="sub">'+qn(a.stale.length)+' منتج</span></h2>'+
+    '<div class="hint" style="margin-top:0">عندك منه بضاعة واقفة ومبيعتش من '+STALE_DAYS+' يوم.</div>'+
+    (a.stale.length?a.stale.map(function(r){return alertRow(r,"stale");}).join(""):'<div class="empty">كل حاجة بتتباع ✓</div>')+'</div>';
+}
+
 /* ---------- أعمار الديون ---------- */
 function waMsg(phone,text){
   var ph=waPhone(phone);
@@ -1121,7 +1178,7 @@ function viewBackup(){
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
+  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
   var v=$("#view");
   if(VIEW==="home"){v.innerHTML=viewHome();var dt=v.querySelector("details");if(dt)dt.addEventListener("toggle",function(){plOpen=dt.open;});}
@@ -1134,6 +1191,7 @@ function render(){
   else if(VIEW==="suppay")v.innerHTML=viewSuppay();
   else if(VIEW==="sales")v.innerHTML=viewSales();
   else if(VIEW==="debts")v.innerHTML=viewDebts();
+  else if(VIEW==="alerts")v.innerHTML=viewAlerts();
   else if(VIEW==="reports")v.innerHTML=viewReports();
   else if(VIEW==="suppliers")v.innerHTML=viewSuppliers();
   else if(VIEW==="supstate")v.innerHTML=viewSupStatement();
@@ -2322,6 +2380,7 @@ function openMenu(){
     '<button class="menuItem" data-goto="payments"><span>الدفعات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="suppay"><span>دفعات الموردين</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="debts"><span>أعمار الديون (متأخرات)</span><span>›</span></button>'+
+    '<button class="menuItem" data-goto="alerts"><span>تنبيهات المخزون</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="reports"><span>التقارير</span><span>›</span></button>'+
     '<button class="menuItem" data-act="importCsv"><span>استيراد من Excel/CSV</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="sales"><span>المبيعات</span><span>›</span></button>'+
