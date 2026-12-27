@@ -410,8 +410,11 @@ function totals(){
   if(orph.balance>0.004)t.supList.push({name:"بدون مورد",amount:orph.balance,nextDue:orph.nextDue,days:orph.maxLate,overdue:orph.overdue,noSup:1});
   if(orph.nextDue&&(!t.supNextDue||orph.nextDue<t.supNextDue))t.supNextDue=orph.nextDue;
   t.paidToSuppliers=t.purchasesCash+t.supPaid;
-  t.cashOut=t.purchasesCash+t.supPaid+t.ads+t.shipping+t.otherExp;
-  t.cash=t.collected-t.cashOut;
+  t.supPaidCash=0;
+  S.supplierPayments.forEach(function(p){if((p.method||"كاش")==="كاش")t.supPaidCash+=num(p.amount);});
+  t.cashOut=t.purchasesCash+t.supPaidCash+t.ads+t.shipping+t.otherExp;
+  /* الكاش في إيده = اللي دخل كاش بس ناقص اللي خرج كاش. الفيزا والإنستاباي ليهم حساب لوحدهم */
+  t.cash=(t.byMethod["كاش"]||0)-t.cashOut;
   t.aov=t.orders?t.revenue/t.orders:0;
   return t;
 }
@@ -918,6 +921,122 @@ function simpleList(title,list,renderOne,addAct,addLabel){
   return '<div class="card"><h2>'+title+' <span class="sub">'+list.length+'</span></h2>'+body+
     '<div class="actions"><button class="btn" data-act="'+addAct+'">＋ '+addLabel+'</button></div></div>';
 }
+/* ---------- الفلوس فين (حساب كل وسيلة دفع) ---------- */
+function normMethod(m){
+  m=String(m||"كاش").replace(/[\u0623\u0625\u0622]/g,"\u0627").replace(/\s+/g," ").trim();
+  var hit=METHODS.filter(function(x){return x.replace(/[\u0623\u0625\u0622]/g,"\u0627")===m;})[0];
+  return hit||m;
+}
+function methodBooks(){
+  var inM={}, outM={};
+  METHODS.forEach(function(m){inM[m]=0;outM[m]=0;});
+  function slot(m){if(inM[m]===undefined){inM[m]=0;outM[m]=0;}}
+  S.payments.forEach(function(p){var m=normMethod(p.method);slot(m);inM[m]+=num(p.amount);});
+  S.supplierPayments.forEach(function(p){var m=normMethod(p.method);slot(m);outM[m]+=num(p.amount);});
+  var cashExtra=0;
+  S.purchases.forEach(function(p){if(isCash(p))cashExtra+=num(p.qty)*num(p.unitCost);});
+  S.ads.forEach(function(a){cashExtra+=num(a.amount);});
+  S.expenses.forEach(function(e){cashExtra+=num(e.amount);});
+  outM["كاش"]=(outM["كاش"]||0)+cashExtra;
+  var list=METHODS.map(function(m){return {m:m,in:inM[m]||0,out:outM[m]||0,net:(inM[m]||0)-(outM[m]||0)};});
+  Object.keys(inM).forEach(function(m){if(METHODS.indexOf(m)<0)list.push({m:m,in:inM[m],out:outM[m]||0,net:inM[m]-(outM[m]||0)});});
+  list.sort(function(a,b){return b.net-a.net;});
+  var used=list.filter(function(x){return x.m==="\u0643\u0627\u0634"||Math.abs(x.in)>0.004||Math.abs(x.out)>0.004;});
+  return used.length?used:list;
+}
+function viewMoney(){
+  var list=methodBooks(), tin=0, tout=0;
+  list.forEach(function(x){tin+=x.in;tout+=x.out;});
+  var chips=[{k:"داخل",v:money(tin),cls:"g"},{k:"خارج",v:money(tout),cls:"r"},{k:"الصافي",v:money(tin-tout)}];
+  var body=list.map(function(x){
+    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(x.m)+'</div>'+
+      '<div class="s">داخل '+money(x.in)+' · خارج '+money(x.out)+'</div></div>'+
+      '<div class="a"><div class="num" style="color:'+(x.net<0?"var(--red)":"var(--navy)")+'">'+money(x.net)+'</div><div class="s">الصافي</div></div></div>';
+  }).join("");
+  return strip(chips)+
+    '<div class="card"><h2>الفلوس فين؟ <span class="sub">حساب كل وسيلة لوحدها</span></h2>'+
+    '<div class="hint" style="margin-top:0">الكاش = اللي دخل كاش ناقص المشتريات الكاش والإعلانات والمصاريف ودفعات الموردين الكاش. الفيزا والإنستاباي والمحفظة = اللي اتحصّل منهم ناقص اللي اتدفع منهم للموردين.</div>'+
+    body+'</div>'+
+    '<div class="card"><h2>تصدير كل حاجة</h2>'+
+    '<div class="hint" style="margin-top:0">ملف واحد فيه كل البيانات: المنتجات، المخزون، العملاء، الموردين، المشتريات، الأوردرات، الدفعات، الجرد، الإعلانات، المصاريف. بيفتح على Excel أو Numbers.</div>'+
+    '<div class="actions"><button class="btn" data-act="exportAll">⤓ نزّل ملف Excel (CSV)</button></div></div>';
+}
+function num2(v){var n=Number(v)||0;return n.toFixed(2);}
+function csvCell(v){
+  var t=String(v==null?"":v);
+  if(/[",\n\r]/.test(t))return '"'+t.replace(/"/g,'""')+'"';
+  return t;
+}
+function buildAllCsv(){
+  var rows=[];
+  function sec(title,head,lines){
+    rows.push([title]);
+    if(head)rows.push(head);
+    (lines||[]).forEach(function(l){rows.push(l);});
+    rows.push([]);
+  }
+  var t=totals();
+  sec("ملخص",["البند","القيمة"],[
+    ["التاريخ",todayISO()],
+    ["المبيعات",num2(t.revenue)],["تكلفة البضاعة",num2(t.cogs)],["الربح الصافي",num2(t.net)],
+    ["ليك عند العملاء",num2(t.receivable)],["عليك للموردين",num2(t.supOwedGross)],["الكاش في إيدك",num2(t.cash)],
+    ["قيمة المخزون",num2(t.stock)],["عدد الأوردرات",t.orders]
+  ]);
+  sec("الفلوس بكل وسيلة",["الوسيلة","داخل","خارج","الصافي"],
+    methodBooks().map(function(x){return [x.m,num2(x.in),num2(x.out),num2(x.net)];}));
+  sec("المنتجات",["المنتج","البراند","متبقي بلانو","متبقي باورد","تكلفة العلبة","قيمة المخزون","اتباع","مبيعات"],
+    S.products.map(function(p){var st=productStats(p.id);
+      return [p.name,p.brand||"",st.keepP,st.keepW,num2(st.costP),num2(st.value),st.soldP+st.soldW,num2(st.revenue)];}));
+  sec("العملاء",["العميل","التليفون","المبيعات","المدفوع","الرصيد"],
+    S.traders.map(function(tr){var l=traderStats(tr.id);
+      return [tr.name,tr.phone||"",num2(l.sales),num2(l.paid),num2(l.balance)];}));
+  sec("الموردين",["المورد","التليفون","المشتريات","المدفوع","الرصيد"],
+    S.suppliers.map(function(sp){var l=supplierLedger(sp.id);
+      return [sp.name,sp.phone||"",num2(l.bought),num2(l.paid),num2(l.balance)];}));
+  sec("المشتريات",["التاريخ","المنتج","النوع","عدد العلب","سعر العلبة","الإجمالي","المورد","الدفع","الاستحقاق"],
+    S.purchases.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(x){
+      return [x.date,prodName(x.productId),x.kind==="power"?"باورد":"بلانو",x.qty,num2(x.unitCost),
+        num2(num(x.qty)*num(x.unitCost)),supplierName(x.supplierId),x.pay||"",x.due||""];}));
+  var orows=[];
+  S.orders.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).forEach(function(o){
+    (o.lines||[]).forEach(function(l){
+      orows.push(["#"+o.no,o.date,traderName(o.traderId),prodName(l.productId),l.kind==="power"?"باورد":"بلانو",
+        l.qty,num2(l.price),num2(num(l.qty)*num(l.price)),o.status||"",o.pay||"",o.due||""]);
+    });
+  });
+  sec("الأوردرات",["رقم الأوردر","التاريخ","العميل","المنتج","النوع","عدد العلب","السعر","إجمالي السطر","الحالة","الدفع","الاستحقاق"],orows);
+  sec("الدفعات",["التاريخ","العميل","المبلغ","الطريقة","ملاحظات"],
+    S.payments.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(y){
+      return [y.date,traderName(y.traderId),num2(y.amount),y.method||"",y.note||""];}));
+  sec("دفعات الموردين",["التاريخ","المورد","المبلغ","الطريقة","ملاحظات"],
+    S.supplierPayments.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(y){
+      return [y.date,supplierName(y.supplierId),num2(y.amount),y.method||"",y.note||""];}));
+  sec("تعديلات المخزون",["التاريخ","المنتج","النوع","العدد","السبب","ملاحظات"],
+    (S.adjustments||[]).map(function(a){return [a.date,prodName(a.productId),a.kind==="power"?"باورد":"بلانو",a.qty,a.reason||"",a.note||""];}));
+  sec("الإعلانات",["التاريخ","القناة","المبلغ","ملاحظات"],
+    S.ads.map(function(a){return [a.date,a.channel||"",num2(a.amount),a.note||""];}));
+  sec("المصاريف",["التاريخ","النوع","المبلغ","ملاحظات"],
+    S.expenses.map(function(e){return [e.date,e.type||"",num2(e.amount),e.note||""];}));
+  return rows.map(function(r){return r.map(csvCell).join(",");}).join("\r\n");
+}
+async function exportAll(){
+  await save();
+  var csv="\uFEFF"+buildAllCsv();
+  var name="hesabat-كل-البيانات-"+todayISO()+".csv";
+  var file=null;
+  try{file=new File([csv],name,{type:"text/csv;charset=utf-8"});}catch(e){}
+  function fallback(){
+    var url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    var a2=document.createElement("a"); a2.href=url; a2.download=name;
+    document.body.appendChild(a2); a2.click();
+    setTimeout(function(){URL.revokeObjectURL(url);a2.remove();},1500);
+  }
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:name});}
+    catch(err){if(err&&err.name==="AbortError")return;fallback();}
+  } else fallback();
+}
+
 /* ---------- تنبيهات المخزون ---------- */
 var LOW_PCT=0.2, STALE_DAYS=30;
 function stockAlerts(){
@@ -1178,7 +1297,7 @@ function viewBackup(){
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
+  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],money:["الفلوس فين","حساب كل وسيلة دفع + تصدير كامل"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
   var v=$("#view");
   if(VIEW==="home"){v.innerHTML=viewHome();var dt=v.querySelector("details");if(dt)dt.addEventListener("toggle",function(){plOpen=dt.open;});}
@@ -1192,6 +1311,7 @@ function render(){
   else if(VIEW==="sales")v.innerHTML=viewSales();
   else if(VIEW==="debts")v.innerHTML=viewDebts();
   else if(VIEW==="alerts")v.innerHTML=viewAlerts();
+  else if(VIEW==="money")v.innerHTML=viewMoney();
   else if(VIEW==="reports")v.innerHTML=viewReports();
   else if(VIEW==="suppliers")v.innerHTML=viewSuppliers();
   else if(VIEW==="supstate")v.innerHTML=viewSupStatement();
@@ -2381,6 +2501,8 @@ function openMenu(){
     '<button class="menuItem" data-goto="suppay"><span>دفعات الموردين</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="debts"><span>أعمار الديون (متأخرات)</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="alerts"><span>تنبيهات المخزون</span><span>›</span></button>'+
+    '<button class="menuItem" data-goto="money"><span>الفلوس فين (وسائل الدفع)</span><span>›</span></button>'+
+    '<button class="menuItem" data-act="exportAll"><span>تصدير كل البيانات (Excel)</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="reports"><span>التقارير</span><span>›</span></button>'+
     '<button class="menuItem" data-act="importCsv"><span>استيراد من Excel/CSV</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="sales"><span>المبيعات</span><span>›</span></button>'+
@@ -2496,6 +2618,7 @@ document.addEventListener("click",function(e){
   else if(act==="backup"){VIEW="backup";render();}
   else if(act==="export")exportData();
   else if(act==="backupNow")exportData(function(){closeSheet();render();alert("تم حفظ نسخة احتياطية ✓");});
+  else if(act==="exportAll")exportAll();
   else if(act==="backupLater"){promptDismissed=true;closeSheet();render();}
   else if(act==="sync")syncSheet();
   else if(act==="syncStart")syncStart();
