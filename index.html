@@ -1322,6 +1322,11 @@ function logBadge(e){
   if(e.a==="import")return '<span class="tag bad">استرجاع</span>';
   return '<span class="tag">تعديل</span>';
 }
+function logDayOf(ts){
+  var d=new Date(ts);
+  if(isNaN(d.getTime()))return "";
+  return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
 function logEntryHtml(e){
   var cfg=LOGCOLS[e.k];
   var title=e.t||(e.bulk?(e.a==="add"?"ضفت "+qn(e.bulk)+" "+cfg.n:"مسحت "+qn(e.bulk)+" "+cfg.n):"تغيير");
@@ -1348,7 +1353,7 @@ function logApply(){
   });
   var shown=list.slice(0,logShown),html="",lastD="";
   shown.forEach(function(e){
-    var d=String(e.ts||"").slice(0,10);
+    var d=logDayOf(e.ts);
     if(d!==lastD){lastD=d;html+='<div class="txh">'+(d===todayISO()?"النهاردة":(daysSince(d)===1?"أمس":dmy(d)))+'</div>';}
     html+=logEntryHtml(e);
   });
