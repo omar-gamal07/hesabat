@@ -132,14 +132,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
 <body>
 <header>
   <button class="hbtn" id="menuBtn" aria-label="القائمة">☰</button>
-  <div class="grow"><h1 id="ttl">حسابات Lens Aura</h1><div class="sub" id="sub">جملة بالعلبة — بضاعة، فلوس، وتجار</div></div>
+  <div class="grow"><h1 id="ttl">حسابات Lens Aura</h1><div class="sub" id="sub">جملة بالعلبة — بضاعة، فلوس، وعملاء</div></div>
   <button class="hbtn" id="backupBtn" aria-label="نسخة احتياطية">⤓</button>
 </header>
 <main id="view"></main>
 <nav id="tabs">
   <button data-view="home" class="on"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg></span>الرئيسية</button>
   <button data-view="orders"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>الأوردرات</button>
-  <button data-view="traders"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.2 11H5.2z"/><path d="M4 9l1.6-5h12.8L20 9"/><path d="M9.5 13.5h5"/></svg></span>التجار</button>
+  <button data-view="traders"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.2 11H5.2z"/><path d="M4 9l1.6-5h12.8L20 9"/><path d="M9.5 13.5h5"/></svg></span>العملاء</button>
   <button data-view="suppliers"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l6-4v17"/><path d="M9 21V10l6 3v8"/><path d="M15 21V14l6 2v5"/><path d="M3 21h18"/></svg></span>الموردين</button>
   <button data-view="transactions"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v12"/><path d="M4 13l3 3 3-3"/><path d="M17 20V8"/><path d="M14 11l3-3 3 3"/></svg></span>معاملات</button>
   <button data-view="purchases"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5h11v8.5H2z"/><path d="M13 10.5h4l3 3V16h-7z"/><circle cx="6" cy="18.6" r="1.6"/><circle cx="16.6" cy="18.6" r="1.6"/></svg></span>المشتريات</button>
@@ -185,11 +185,11 @@ function waBtn(t,text,label){
 }
 function statementText(t){
   var st=traderStats(t.id);
-  return ["كشف حساب - "+STORE_NAME,"التاجر: "+t.name,"إجمالي المبيعات: "+money(st.sales)+" ج.م","إجمالي المدفوع: "+money(st.paid)+" ج.م",(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
+  return ["كشف حساب - "+STORE_NAME,"العميل: "+t.name,"إجمالي المبيعات: "+money(st.sales)+" ج.م","إجمالي المدفوع: "+money(st.paid)+" ج.م",(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
 }
 function receiptText(p){
   var t=byId(S.traders,p.traderId), st=t?traderStats(t.id):{balance:0};
-  return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"التاجر: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
+  return ["إيصال دفع - "+STORE_NAME,"التاريخ: "+dmy(p.date),"العميل: "+(t?t.name:""),"المبلغ: "+money(p.amount)+" ج.م","طريقة الدفع: "+(p.method||""),(st.balance<-0.004?("دفعت زيادة: "+money(-st.balance)+" ج.م"):("الباقي عليك: "+money(st.balance)+" ج.م")),"شكراً لتعاملكم معانا",STORE_NAME].join("\n");
 }
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
 /* أي سطر بيعدّله هو بيبقى بياناته — بيطلع من «مثال» */
@@ -203,7 +203,7 @@ function seed(){
          {id:"p3",name:"Fresh Lady Cleopatra Hazel",brand:"Fresh Lady",ex:1}];
   var T=[{id:"t1",name:"مثال - محل النور",phone:"+201000000001",ex:1},
          {id:"t2",name:"مثال - بصريات الأمل",phone:"+201000000002",ex:1},
-         {id:"t3",name:"مثال - تاجر ٣",phone:"+201000000003",ex:1}];
+         {id:"t3",name:"مثال - عميل ٣",phone:"+201000000003",ex:1}];
   var SUP=[{id:"s1",name:"مثال - مورد العدسات",phone:"",note:"",ex:1}];
   return {version:APP,products:P,traders:T,suppliers:SUP,
     purchases:[{id:"pu1",date:back(16),productId:"p1",kind:"plano",qty:100,unitCost:50,note:"مثال",supplierId:"s1",pay:"آجل",due:back(2),ex:1},
@@ -402,12 +402,12 @@ function findProductByName(name){
   return null;
 }
 function prodName(id){var p=byId(S.products,id);return p?p.name:"(منتج محذوف)";}
-function traderName(id){var t=byId(S.traders,id);return t?t.name:"(تاجر محذوف)";}
+function traderName(id){var t=byId(S.traders,id);return t?t.name:"(عميل محذوف)";}
 
 /* ---------- invoice ---------- */
 function invoiceText(o){
   var t=byId(S.traders,o.traderId);
-  var L=["فاتورة "+STORE_NAME,"رقم: "+o.no,"التاريخ: "+dmy(o.date),"التاجر: "+(t?t.name:"")];
+  var L=["فاتورة "+STORE_NAME,"رقم: "+o.no,"التاريخ: "+dmy(o.date),"العميل: "+(t?t.name:"")];
   (o.lines||[]).forEach(function(l){
     var kind=l.kind==="power"?"باورد":"بلانو";
     L.push("- "+prodName(l.productId)+" ("+kind+") — "+qn(l.qty)+" علبة × "+money(l.price)+" = "+money(num(l.qty)*num(l.price))+" ج.م");
@@ -490,7 +490,7 @@ function viewReports(){
   METHODS.forEach(function(m){h+=lineRow("— "+m,money(r.byMethod[m]||0),"sub");});
   h+='<div class="hint">الشهر ده: '+money(r.collected)+' · الشهر اللي فات: '+money(pv.collected)+'</div></div>';
   var tp=topOf(r.topT,3), tpr=topOf(r.topP,3);
-  h+='<div class="card"><h2>أكبر التجار (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
+  h+='<div class="card"><h2>أكبر العملاء (الشهر)</h2>'+(tp.length?tp.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
   h+='<div class="card"><h2>أعلى المنتجات (الشهر)</h2>'+(tpr.length?tpr.map(function(x){return lineRow(esc(x.k),money(x.v));}).join(""):'<div class="empty">مفيش مبيعات في الشهر ده.</div>')+'</div>';
   h+='<div class="card"><h2>الفلوس في الشهر</h2>'+
     lineRow("دخل",money(r.cashIn))+
@@ -517,19 +517,19 @@ function viewHome(){
     '<button data-act="newPurchase"><span class="qi">📦</span>مشتريات</button>'+
     '<button data-act="newExpense"><span class="qi">🧮</span>مصروف</button>'+
     '<button data-act="newAd"><span class="qi">📣</span>إعلان</button>'+
-    '<button data-act="newTrader"><span class="qi">👤</span>تاجر جديد</button>'+
+    '<button data-act="newTrader"><span class="qi">👤</span>عميل جديد</button>'+
     '<button data-act="newProduct"><span class="qi">👓</span>منتج جديد</button>'+
     '<button data-act="newSupPay"><span class="qi">🏭</span>دفعة مورد</button>'+
   '</div>';
   h+='<div class="grid2">'+
-    '<div class="stat lk"><div class="k">ليك — عند التجار</div><div class="v">'+signedMoney(t.receivable,false).txt+'</div>'+
-      '<div class="s">متأخر: '+money(t.overdue)+(lateN?' · '+lateN+' تاجر':'')+'</div>'+
+    '<div class="stat lk"><div class="k">ليك — عند العملاء</div><div class="v">'+signedMoney(t.receivable,false).txt+'</div>'+
+      '<div class="s">متأخر: '+money(t.overdue)+(lateN?' · '+lateN+' عميل':'')+'</div>'+
       (t.overpaidTraders>0.004?'<div class="s" style="font-weight:800;color:var(--green)">دفعوا زيادة: '+money(t.overpaidTraders)+'</div>':'')+'</div>'+
     '<div class="stat al"><div class="k">عليك — للموردين</div><div class="v">'+signedMoney(t.supOwedGross,true).txt+'</div><div class="s" style="font-weight:800;color:'+(t.supOwedGross>0.004?"var(--red)":(t.supCredit>0.004?"var(--green)":"var(--muted)"))+'">'+(t.supOwedGross>0.004?"عليك":(t.supCredit>0.004?"دفعت زيادة":"متظبط"))+'</div>'+
       '<div class="s">متأخر: '+money(t.supOverdue)+(supLateN?' · '+supLateN+' مورد':'')+'</div>'+
       (t.supCredit>0.004?'<div class="s" style="font-weight:800;color:var(--green)">دفعت زيادة: '+money(t.supCredit)+'</div>':'')+'</div>'+
   '</div>'+
-  '<div class="hint" style="margin:8px 2px 12px">«ليك» عند التجار و«عليك» للموردين — رقمين منفصلين.</div>';
+  '<div class="hint" style="margin:8px 2px 12px">«ليك» عند العملاء و«عليك» للموردين — رقمين منفصلين.</div>';
   h+='<div class="grid2">'+
     '<div class="stat"><div class="k">المبيعات</div><div class="v">'+money(t.revenue)+'</div></div>'+
     '<div class="stat"><div class="k">الربح الصافي</div><div class="v '+(t.net<0?"neg":"pos")+'">'+money(t.net)+'</div><div class="s">هامش '+(t.margin*100).toFixed(1)+'%</div></div>'+
@@ -551,7 +551,7 @@ function viewHome(){
     lineRow("متأخر",money(t.overdue),"strong")+
     (t.dueLater?lineRow("بعد كده",money(t.dueLater)):"")+
     (t.nodue?lineRow("من غير ميعاد",money(t.nodue)):"")+
-    (t.lateTraders.length?t.lateTraders.map(function(x){return lineRow(esc(x.name)+' · متأخر '+x.days+' يوم',money(x.amount));}).join(""):'<div class="empty">مفيش تاجر متأخر.</div>')+
+    (t.lateTraders.length?t.lateTraders.map(function(x){return lineRow(esc(x.name)+' · متأخر '+x.days+' يوم',money(x.amount));}).join(""):'<div class="empty">مفيش عميل متأخر.</div>')+
   '</div>';
   h+='<div class="card"><h2>عليك — التفاصيل</h2>'+
     lineRow("مستحق قريب (٧ أيام)",money(t.supDueSoon))+
@@ -563,7 +563,7 @@ function viewHome(){
   '</div>';
   var mk=monthKey(todayISO()), mr=monthStats(mk);
   h+='<div class="card"><h2>حركة الكاش <span class="sub">الشهر ده</span></h2>'+
-    lineRow("دخل من التجار",money(mr.cashIn),"sub")+
+    lineRow("دخل من العملاء",money(mr.cashIn),"sub")+
     lineRow("− مشتريات كاش",money(mr.cashPurchases),"sub")+
     lineRow("− دفعات موردين",money(mr.supPaid),"sub")+
     lineRow("− إعلانات ومصاريف",money(mr.ads+mr.shipping+mr.otherExp),"sub")+
@@ -764,22 +764,20 @@ function viewTraders(){
       '<button class="iconbtn" data-act="newPayment" data-trader="'+t.id+'">دفعة</button>'+
       '<button class="iconbtn" data-act="editTrader" data-id="'+t.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="trader" data-id="'+t.id+'">حذف</button></div></div></div>';
-  }).join(""):'<div class="empty">ضيف تجارك الأول.</div>';
-  return strip([{k:"تجار",v:qn(list.length)},{k:"ليك",v:money(lk),cls:"g"},{k:"عليك (دفعوا زيادة)",v:money(aly),cls:aly>0?"r":""},{k:"متأخر",v:money(late),cls:late>0?"r":""}])+
-    '<div class="card"><h2>التجار <span class="sub">'+list.length+'</span></h2>'+body+
-    '<div class="actions"><button class="btn" data-act="newTrader">＋ ضيف تاجر</button></div></div>';
+  }).join(""):'<div class="empty">ضيف عملاءك الأول.</div>';
+  return strip([{k:"عملاء",v:qn(list.length)},{k:"ليك",v:money(lk),cls:"g"},{k:"عليك (دفعوا زيادة)",v:money(aly),cls:aly>0?"r":""},{k:"متأخر",v:money(late),cls:late>0?"r":""}])+
+    '<div class="card"><h2>العملاء <span class="sub">'+list.length+'</span></h2>'+body+
+    '<div class="actions"><button class="btn" data-act="newTrader">＋ ضيف عميل</button></div></div>';
 }
 
-function costPill(st,kind){
-  var nm=kind==="p"?"بلانو":"باورد";
-  var basis=kind==="p"?st.basisP:st.basisW, cost=kind==="p"?st.costP:st.costW,
-      man=kind==="p"?st.manP:st.manW, avg=kind==="p"?st.avgP:st.avgW;
-  if(basis==="manual")return '<span class="pill ok">'+nm+': '+money(cost)+' (التكلفة اللي كتبتها)</span>'+(avg>0?'<span class="pill muted">متوسط المشتريات '+money(avg)+' — مش مستخدم</span>':'');
-  if(basis==="purchases")return '<span class="pill ok">'+nm+': '+money(cost)+' (متوسط المشتريات — مفيش تكلفة مكتوبة)</span>';
-  var moved=kind==="p"?(st.pQty+st.soldP):(st.wQty+st.soldW);
-  if(moved<=0)return '';
-  return '<span class="pill bad">'+nm+': مفيش تكلفة</span>';
+function costPill1(st){
+  var man=Math.max(num(st.manP),num(st.manW)), cost=Math.max(num(st.costP),num(st.costW)), avg=Math.max(num(st.avgP),num(st.avgW));
+  var moved=(st.pQty+st.soldP)+(st.wQty+st.soldW);
+  if(cost<=0){ return moved>0?'<span class="pill bad">مفيش تكلفة</span>':''; }
+  if(man>0)return '<span class="pill ok">التكلفة: '+money(cost)+' (اللي كتبتها)</span>'+(avg>0&&Math.abs(avg-cost)>0.004?'<span class="pill muted">متوسط المشتريات '+money(avg)+' — مش مستخدم</span>':'');
+  return '<span class="pill ok">التكلفة: '+money(cost)+' (متوسط المشتريات — مفيش تكلفة مكتوبة)</span>';
 }
+
 function viewStock(){
   var t=totals();
   var list=S.products.filter(function(x){return !x.archived;}).slice().sort(function(a,b){return a.name.localeCompare(b.name,"ar");});
@@ -792,8 +790,8 @@ function viewStock(){
     var soldOut=(st.keepP+st.keepW)<=0.004&&movedTot>0;
     return '<div class="row"><div style="min-width:0"><div class="t"><button class="link" data-act="productView" data-id="'+p.id+'">'+esc(p.name)+'</button>'+(p.ex?'<span class="tag ex">مثال</span>':'')+(p.archived?'<span class="tag bad">مؤرشف</span>':(soldOut?'<span class="tag">خلصان</span>':''))+'</div>'+
       (st.shortP+st.shortW>0.004?'<div class="s" style="color:var(--red);font-weight:700">ناقص '+qn(st.shortP+st.shortW)+' علبة — اتباع أكتر ما اتجاب</div>':'')+
-      '<div style="margin-top:4px"><span class="pill'+(st.remP<-0.004?" bad":"")+'">بلانو: '+qn(st.remP)+'</span><span class="pill'+(st.remW<-0.004?" bad":"")+'">باورد: '+qn(st.remW)+'</span><span class="pill muted">'+provenance+'</span></div>'+
-      '<div style="margin-top:2px">'+costPill(st,"p")+costPill(st,"w")+'</div>'+
+      '<div style="margin-top:4px"><span class="pill muted">'+provenance+'</span></div>'+
+      '<div style="margin-top:2px">'+costPill1(st)+'</div>'+
       '<div style="margin-top:6px"><button class="link" data-act="newPurchase">＋ مشترى</button> · <button class="link" data-act="adjustStock" data-id="'+p.id+'">جرد</button> · <button class="link" data-act="editProduct" data-id="'+p.id+'">تعديل</button> · <button class="link" data-act="del" data-kind="product" data-id="'+p.id+'">حذف</button></div>'+
       '</div>'+
       '<div class="a"><div class="num">'+qn(st.keepP+st.keepW)+' علبة</div><div class="s">متبقي</div><div class="s">قيمته '+money(st.value)+'</div></div></div>';
@@ -956,9 +954,9 @@ function viewBackup(){
 
 /* ---------- render ---------- */
 var reportMonth=null;
-var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وتجار"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
-  payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["التجار","حساب كل تاجر"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب التاجر","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
+var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
+  payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
+  sales:["المبيعات","كل أوردر اتباع"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],backup:["نسخة احتياطية","حفظ واسترجاع"]};
 function render(){
   var v=$("#view");
   if(VIEW==="home")v.innerHTML=viewHome();
@@ -1008,13 +1006,13 @@ function optMethods(sel){return METHODS.map(function(m){return '<option'+(m===se
 /* ---------- forms ---------- */
 function traderForm(existing){
   var isEdit=!!existing;
-  openSheet('<h3>'+(isEdit?"تعديل التاجر":"تاجر جديد")+'<button data-close="1">×</button></h3>'+
-    '<label>اسم التاجر</label><input id="tName" value="'+esc(existing?existing.name:"")+'" placeholder="مثال: محل النور">'+
+  openSheet('<h3>'+(isEdit?"تعديل العميل":"عميل جديد")+'<button data-close="1">×</button></h3>'+
+    '<label>اسم العميل</label><input id="tName" value="'+esc(existing?existing.name:"")+'" placeholder="مثال: محل النور">'+
     '<label>تليفون الواتساب</label><input id="tPhone" inputmode="tel" value="'+esc(existing?existing.phone:"")+'" placeholder="01xxxxxxxxx أو +201xxxxxxxxx">'+
     '<div class="hint">ينفع تكتبه 01xxxxxxxxx أو +201xxxxxxxxx — بيتحول لوحده لصيغة واحدة (+201xxxxxxxxx) والاتصال والواتساب بيشتغلوا بيها.</div>'+
-    '<div class="actions"><button class="btn" id="tSave">'+(isEdit?"احفظ التعديل":"احفظ التاجر")+'</button></div>');
+    '<div class="actions"><button class="btn" id="tSave">'+(isEdit?"احفظ التعديل":"احفظ العميل")+'</button></div>');
   $("#tSave").onclick=function(){
-    var n=$("#tName").value.trim(); if(!n){alert("اكتب اسم التاجر");return;}
+    var n=$("#tName").value.trim(); if(!n){alert("اكتب اسم العميل");return;}
     var ph=normPhone($("#tPhone").value);
     if($("#tPhone").value.trim()&&!ph){alert("التليفون مش مفهوم. اكتبه زي 01012345678");return;}
     if(isEdit){existing.name=n;existing.phone=ph;clearEx(existing);}
@@ -1029,16 +1027,15 @@ function productForm(existing){
   openSheet('<h3>'+(isEdit?"تعديل المنتج":"منتج جديد")+'<button data-close="1">×</button></h3>'+
     '<label>اسم المنتج</label><input id="npName" value="'+esc(existing?existing.name:"")+'" placeholder="مثال: Fresh Lady Iolite">'+
     '<label>البراند (اختياري)</label><input id="npBrand" value="'+esc(existing?existing.brand:"")+'" placeholder="Fresh Lady">'+
-    '<div class="grid2"><div><label>تكلفة علبة بلانو (الثابتة)</label><input id="npCostP" type="number" inputmode="decimal" min="0" step="0.01" value="'+(existing&&num(existing.costP)?existing.costP:"")+'" placeholder="0"></div>'+
-    '<div><label>تكلفة علبة باورد (الثابتة)</label><input id="npCostW" type="number" inputmode="decimal" min="0" step="0.01" value="'+(existing&&num(existing.costW)?existing.costW:"")+'" placeholder="0"></div></div>'+
+    '<label>تكلفة العلبة (الثابتة)</label><input id="npCost" type="number" inputmode="decimal" min="0" step="0.01" value="'+((existing&&(num(existing.costP)||num(existing.costW)))?(num(existing.costP)||num(existing.costW)):"")+'" placeholder="0">'+
     '<div class="hint">الرقم اللي تكتبه هنا هو اللي بيتحسب في الربح وقيمة المخزون، ومش بيتغير مع أسعار المشتريات. سيبته فاضي = نحسبها من متوسط مشترياتك.</div>'+
     '<div class="actions"><button class="btn" id="npSave">'+(isEdit?"احفظ التعديل":"احفظ المنتج")+'</button></div>'+
     (isEdit?'<div class="actions"><button class="btn ghost" id="npArch">'+(existing.archived?"رجّعه للمخزون":"أرشفه (مش هيتشال من الحسابات)")+'</button></div>':''));
   $("#npSave").onclick=function(){
     var n=$("#npName").value.trim(); if(!n){alert("اكتب اسم المنتج");return;}
-    var cp=num($("#npCostP").value), cw=num($("#npCostW").value);
-    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();existing.costP=cp;existing.costW=cw;clearEx(existing);}
-    else S.products.push({id:uid(),name:n,brand:$("#npBrand").value.trim(),costP:cp,costW:cw});
+    var cp=num($("#npCost").value);
+    if(isEdit){existing.name=n;existing.brand=$("#npBrand").value.trim();existing.costP=cp;existing.costW=cp;clearEx(existing);}
+    else S.products.push({id:uid(),name:n,brand:$("#npBrand").value.trim(),costP:cp,costW:cp});
     save();closeSheet();render();
   };
   if(isEdit&&$("#npArch"))$("#npArch").onclick=function(){
@@ -1173,10 +1170,10 @@ function newExpenseForm(){
   };
 }
 function newPaymentForm(presetTrader){
-  if(!S.traders.length){alert("ضيف تاجر الأول");return newTraderForm();}
+  if(!S.traders.length){alert("ضيف عميل الأول");return newTraderForm();}
   openSheet('<h3>دفعة جديدة<button data-close="1">×</button></h3>'+
     '<label>التاريخ</label><input type="date" id="payDate" value="'+todayISO()+'">'+
-    '<label>التاجر</label><select id="payTrader">'+optTraders(presetTrader)+'</select>'+
+    '<label>العميل</label><select id="payTrader">'+optTraders(presetTrader)+'</select>'+
     '<label>المبلغ (ج.م)</label><input id="payAmt" type="number" inputmode="decimal" min="0" step="0.01">'+
     '<label>طريقة الدفع</label><select id="payMethod">'+optMethods()+'</select>'+
     '<label>ملاحظات (اختياري)</label><input id="payNote">'+
@@ -1388,7 +1385,7 @@ function viewTraderStatement(){
   var head='<div class="card"><h2>'+esc(tr.name)+(hasPhone(tr)?' <span class="sub">'+esc(tr.phone)+'</span>':'')+'</h2>'+
     '<div class="actions"><button class="btn ghost small" data-act="newPayment" data-trader="'+tr.id+'">＋ دفعة</button>'+
     (hasPhone(tr)?waBtn(tr,statementText(tr),"واتساب كشف الحساب"):'')+
-    '<button class="btn ghost small" data-act="editTrader" data-id="'+tr.id+'">تعديل التاجر</button></div>'+
+    '<button class="btn ghost small" data-act="editTrader" data-id="'+tr.id+'">تعديل العميل</button></div>'+
     (others?'<div class="hint" style="margin-top:8px">فيه '+qn(others)+' أوردر مرتجع/مرفوض مش داخل في الحساب.</div>':'')+'</div>';
   var acc='<div class="card"><h2>الحساب</h2>'+
     '<div class="line"><span class="lbl" style="font-weight:800;font-size:15px">'+(l.balance>0.004?"عليه":(l.balance<-0.004?"ليه":"متظبط"))+'</span><span class="val" style="font-weight:800;font-size:19px">'+money(Math.abs(l.balance))+'</span></div>'+
@@ -1409,8 +1406,8 @@ function viewTraderStatement(){
   '</div>';
   return head+acc+goods+
     '<div class="card"><h2>الأوردرات والدفعات <span class="sub">'+qn(l.count)+' أوردر</span></h2>'+
-    (body||'<div class="empty">مفيش أوردرات للتاجر ده لسه.</div>')+
-    '<div class="actions"><button class="btn gold" data-act="newOrder">＋ أوردر جديد</button><button class="btn ghost" data-goto="traders">‹ كل التجار</button></div></div>';
+    (body||'<div class="empty">مفيش أوردرات للعميل ده لسه.</div>')+
+    '<div class="actions"><button class="btn gold" data-act="newOrder">＋ أوردر جديد</button><button class="btn ghost" data-goto="traders">‹ كل العملاء</button></div></div>';
 }
 function viewSuppay(){
   var list=S.supplierPayments.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");});
@@ -1438,7 +1435,7 @@ function viewSuppay(){
     lineRow("دفعات الموردين",money(t.supPaid))+
     lineRow(t.owedSuppliers<-0.004?"دفعت زيادة (رصيد ليك)":"الباقي عليك",money(Math.abs(t.owedSuppliers)),"gold")+
     (t.orphanCount?'<div class="hint" style="margin-top:6px;color:var(--red);font-weight:700">في '+qn(t.orphanCount)+' فاتورة مشتريات من غير مورد ('+money(t.orphanBought)+') — داخلة في «الباقي عليك»، بس مش مربوطة بمورد.</div>':'')+
-    '<div class="hint" style="margin-top:6px">ده رقم منفصل تمامًا عن «ليك» عند التجار — مش بيتخصم من بعض.</div></div>';
+    '<div class="hint" style="margin-top:6px">ده رقم منفصل تمامًا عن «ليك» عند العملاء — مش بيتخصم من بعض.</div></div>';
 }
 
 function lineHTML(i,l){
@@ -1453,13 +1450,13 @@ function lineHTML(i,l){
 }
 function newOrderForm(){
   if(!S.products.length){alert("ضيف منتج الأول");return newProductForm();}
-  if(!S.traders.length){alert("ضيف تاجر الأول");return newTraderForm();}
+  if(!S.traders.length){alert("ضيف عميل الأول");return newTraderForm();}
   draftLines=[{productId:S.products[0].id,kind:"plano",qty:1,price:""}];
   var nextNo=S.nextNo||1001;
   openSheet('<h3>أوردر جديد<button data-close="1">×</button></h3>'+
     '<div class="grid2"><div><label>التاريخ</label><input type="date" id="oDate" value="'+todayISO()+'"></div>'+
     '<div><label>رقم الأوردر</label><input id="oNo" type="number" inputmode="numeric" value="'+nextNo+'"></div></div>'+
-    '<label>التاجر</label><select id="oTrader">'+optTraders()+'<option value="__new">＋ تاجر جديد…</option></select>'+
+    '<label>العميل</label><select id="oTrader">'+optTraders()+'<option value="__new">＋ عميل جديد…</option></select>'+
     '<div id="linesWrap" style="margin-top:8px"></div>'+
     '<button class="btn ghost small" id="addLine">＋ صنف تاني</button>'+
     '<div class="totalbar"><span>إجمالي الأوردر</span><span id="oTotal">0.00</span></div>'+
@@ -1474,12 +1471,12 @@ function newOrderForm(){
   $("#addLine").onclick=function(){collect();draftLines.push({productId:S.products[0].id,kind:"plano",qty:1,price:""});drawLines();};
   $("#oTrader").onchange=function(){
     if(this.value==="__new"){
-      var nm=prompt("اسم التاجر الجديد:");
+      var nm=prompt("اسم العميل الجديد:");
       if(nm&&nm.trim()){
         var ph=prompt("تليفون الواتساب (01xxxxxxxxx) — سيبه فاضي لو مش عايز:");
         var t={id:uid(),name:nm.trim(),phone:normPhone(ph||"")};
         S.traders.push(t);save();
-        this.innerHTML=optTraders(t.id)+'<option value="__new">＋ تاجر جديد…</option>';
+        this.innerHTML=optTraders(t.id)+'<option value="__new">＋ عميل جديد…</option>';
         this.value=t.id;
       } else this.value=S.traders[0].id;
     }
@@ -1496,7 +1493,7 @@ function newOrderForm(){
     collect();
     var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
     if(!lines.length){alert("ضيف صنف واحد على الأقل");return;}
-    var tid=$("#oTrader").value; if(!tid||tid==="__new"){alert("اختار التاجر");return;}
+    var tid=$("#oTrader").value; if(!tid||tid==="__new"){alert("اختار العميل");return;}
     var no=num($("#oNo").value)||S.nextNo||1001;
     var pay=$("#oPay").value;
     var oDate=$("#oDate").value||todayISO();
@@ -1569,7 +1566,7 @@ function editPaymentForm(id){
   openSheet('<h3>تعديل دفعة<button data-close="1">×</button></h3>'+
     (x.orderId?'<div class="hint" style="margin-top:0">الدفعة دي معمولة تلقائيًا مع أوردر كاش. لو غيّرت الأوردر للآجل، بتتشال لوحدها.</div>':'')+
     '<label>التاريخ</label><input type="date" id="eyDate" value="'+(x.date||todayISO())+'">'+
-    '<label>التاجر</label><select id="eyTrader">'+optTraders(x.traderId)+'</select>'+
+    '<label>العميل</label><select id="eyTrader">'+optTraders(x.traderId)+'</select>'+
     '<label>المبلغ</label><input id="eyAmt" type="number" inputmode="decimal" min="0" step="0.01" value="'+num(x.amount)+'">'+
     '<label>طريقة الدفع</label><select id="eyMethod">'+optMethods(x.method)+'</select>'+
     '<label>ملاحظات</label><input id="eyNote" value="'+esc(x.note||"")+'">'+
@@ -1610,7 +1607,7 @@ function orderEditForm(id){
     '<div id="eoCashWrap"'+(o.pay==="كاش"?'':' class="hidden"')+'><label>طريقة الدفع</label><select id="eoMethod">'+optMethods(autoPayMethod(o.id))+'</select></div>'+
     '<div id="eoCreditWrap"'+(o.pay==="كاش"?' class="hidden"':'')+'><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="eoDays" type="number" inputmode="numeric" min="0" value="30"></div>'+
     '<div><label>تاريخ الاستحقاق</label><input type="date" id="eoDue" value="'+(o.due||"")+'"></div></div>'+
-    '<div class="hint">تقدر تعدّل التاريخ بنفسك لو التاجر اتفق معاك على ميعاد تاني.</div></div>'+
+    '<div class="hint">تقدر تعدّل التاريخ بنفسك لو العميل اتفق معاك على ميعاد تاني.</div></div>'+
     '<label>الحالة</label><select id="eoStatus"><option'+(o.status==="تم"?' selected':'')+'>تم</option><option'+(o.status==="مرتجع"?' selected':'')+'>مرتجع</option><option'+(o.status==="مرفوض"?' selected':'')+'>مرفوض</option></select>'+
     '<label>ملاحظات (اختياري)</label><input id="eoNote" value="'+esc(o.note||"")+'">'+
     '<div class="actions"><button class="btn" id="eoSave">احفظ التعديل</button></div>');
@@ -1652,7 +1649,7 @@ function showInvoice(id){
     '<div class="hint" style="margin-top:0">'+esc(tr?tr.name:"")+(hasPhone(tr)?' · '+esc(tr.phone):' · مفيش تليفون محفوظ')+'</div>'+
     '<div class="invtext">'+esc(invoiceText(o))+'</div>'+
     (link?('<div class="actions"><a class="btn wa" href="'+link+'" target="_blank" rel="noopener">افتح واتساب وابعت الفاتورة</a></div>'):
-      '<div class="hint">مفيش تليفون للتاجر «'+esc(tr?tr.name:"")+'». ضيفه من صفحة التجار.</div>')+
+      '<div class="hint">مفيش تليفون للعميل «'+esc(tr?tr.name:"")+'». ضيفه من صفحة العملاء.</div>')+
     '<div class="actions">'+(tr?callBtn(tr):'')+'<button class="btn ghost" id="copyInv">انسخ نص الفاتورة</button></div>'+
     '<div class="hint">لو الزرار مفتحش واتساب، انسخ النص وابعته بنفسك.</div>');
   $("#copyInv").onclick=function(){
@@ -1965,7 +1962,7 @@ function normName(x){return String(x||"").replace(/\s+/g," ").trim().toLowerCase
 function importSheet(){
   openSheet('<h3>استيراد من Excel أو CSV<button data-close="1">×</button></h3>'+
     '<div class="hint" style="margin-top:0">صدّر الشيت من Excel كـ CSV، أو انسخ الأعمدة في ملف. أول سطر فيه أسماء الأعمدة.</div>'+
-    '<label>بستورد إيه؟</label><select id="imType"><option value="products">منتجات</option><option value="traders">تجار</option><option value="suppliers">موردين</option></select>'+
+    '<label>بستورد إيه؟</label><select id="imType"><option value="products">منتجات</option><option value="traders">عملاء</option><option value="suppliers">موردين</option></select>'+
     '<div class="actions"><button class="btn" id="imPick">اختار ملف CSV</button><input type="file" id="imFile2" accept=".csv,text/csv,text/plain" class="sr"></div>'+
     '<div id="imPrev"></div>');
   $("#imPick").onclick=function(){$("#imFile2").click();};
@@ -1985,7 +1982,7 @@ function importPreview(text){
     for(var i=0;i<head.length;i++){if(re.test(head[i]))return i;}
     return fallback;
   }
-  var iName=findIdx(/اسم|الاسم|name|منتج|تاجر|مورد/,0);
+  var iName=findIdx(/اسم|الاسم|name|منتج|عميل|تاجر|مورد/,0);
   var iBrand=findIdx(/براند|brand/,1);
   var iPhone=findIdx(/تليفون|موبايل|هاتف|رقم|phone|mobile/,1);
   var iCost=findIdx(/تكلفة|سعر|cost|price/,2);
@@ -2070,7 +2067,7 @@ document.addEventListener("click",function(e){
   }
   else if(act==="newTrader")newTraderForm();
   else if(act==="editTrader")editTraderForm(a.getAttribute("data-id"));
-  else if(act==="needPhone"){alert("مفيش تليفون محفوظ للتاجر. ضيفه الأول.");editTraderForm(a.getAttribute("data-id"));}
+  else if(act==="needPhone"){alert("مفيش تليفون محفوظ للعميل. ضيفه الأول.");editTraderForm(a.getAttribute("data-id"));}
   else if(act==="newProduct")newProductForm();
   else if(act==="editProduct")editProductForm(a.getAttribute("data-id"));
   else if(act==="unarchive"){var prr=byId(S.products,a.getAttribute("data-id"));if(prr){prr.archived=false;clearEx(prr);save();render();}}
@@ -2120,7 +2117,7 @@ document.addEventListener("click",function(e){
     }
     if(kind==="trader"){
       var used=S.orders.some(function(o){return o.traderId===id;})||S.payments.some(function(p){return p.traderId===id;});
-      if(used){alert("التاجر ده عليه أوردرات أو دفعات. امسح عملياته الأول.");return;}
+      if(used){alert("العميل ده عليه أوردرات أو دفعات. امسح عملياته الأول.");return;}
       S.traders=S.traders.filter(function(x){return x.id!==id;});
     }
     if(kind==="product"){
@@ -2155,7 +2152,7 @@ function delExamples(){
   S.supplierPayments.forEach(function(p){if(!p.ex)keepS[p.supplierId]=1;});
   (S.adjustments||[]).forEach(function(a){if(!a.ex)keepP[a.productId]=1;});
   var keepMap={products:keepP,traders:keepT,suppliers:keepS};
-  var kinds=[["products","منتج"],["traders","تاجر"],["suppliers","مورد"],["purchases","فاتورة مشتريات"],["orders","أوردر"],["payments","دفعة"],["supplierPayments","دفعة مورد"],["adjustments","تعديل مخزون"],["ads","إعلان"],["expenses","مصروف"]];
+  var kinds=[["products","منتج"],["traders","عميل"],["suppliers","مورد"],["purchases","فاتورة مشتريات"],["orders","أوردر"],["payments","دفعة"],["supplierPayments","دفعة مورد"],["adjustments","تعديل مخزون"],["ads","إعلان"],["expenses","مصروف"]];
   var plan={},lines=[],total=0,kept=0;
   kinds.forEach(function(k){
     var keep=keepMap[k[0]];
@@ -2575,7 +2572,7 @@ async function setLocalPin(pin){
   return code;
 }
 function localChangeSummary(){
-  return S.traders.length+" تاجر · "+S.orders.length+" أوردر · "+S.payments.length+" دفعة · "+S.purchases.length+" مشترى";
+  return S.traders.length+" عميل · "+S.orders.length+" أوردر · "+S.payments.length+" دفعة · "+S.purchases.length+" مشترى";
 }
 function syncBanner(){
   if(!SYNC.on||(!SYNC.conflict&&!SYNC.err))return "";
