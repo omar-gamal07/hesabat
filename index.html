@@ -239,7 +239,10 @@ function productStats(pid){
   (S.adjustments||[]).forEach(function(a){if(a.productId!==pid)return;
     if(a.kind==="power")st.adjW+=num(a.qty); else st.adjP+=num(a.qty);});
   st.remP=st.pQty-st.soldP+st.adjP; st.remW=st.wQty-st.soldW+st.adjW;
-  st.value=st.remP*st.costP+st.remW*st.costW;
+  /* اللي في المخزن بس اللي ليه قيمة. أي عجز (اتباع أكتر ما اتجاب) بيتعرض كعجز مش كفلوس بالسالب */
+  st.keepP=Math.max(st.remP,0); st.keepW=Math.max(st.remW,0);
+  st.shortP=Math.max(-st.remP,0); st.shortW=Math.max(-st.remW,0);
+  st.value=st.keepP*st.costP+st.keepW*st.costW;
   st.cogs=st.soldP*st.costP+st.soldW*st.costW;
   st.spent=st.pSpent+st.wSpent;
   return st;
@@ -323,7 +326,10 @@ function totals(){
   S.purchases.forEach(function(p){var c=num(p.qty)*num(p.unitCost);t.purchases+=c;
     if(isCash(p))t.purchasesCash+=c;else t.purchasesCredit+=c;});
   t.cogsManual=0;t.cogsPurchase=0;t.prodManual=0;t.prodPurchase=0;t.prodNoCost=0;
-  S.products.forEach(function(p){var st=productStats(p.id);t.cogs+=st.cogs;t.stock+=st.value;
+  t.stockArchived=0;t.archivedCount=0;t.shortCount=0;t.shortQty=0;
+  S.products.forEach(function(p){var st=productStats(p.id);t.cogs+=st.cogs;
+    if(p.archived){t.stockArchived+=st.value;t.archivedCount++;} else t.stock+=st.value;
+    if(st.shortP+st.shortW>0.004){t.shortCount++;t.shortQty+=st.shortP+st.shortW;}
     if(st.basisP==="manual")t.prodManual++; else if(st.basisP==="purchases")t.prodPurchase++; else t.prodNoCost++;
     if(st.basisW==="manual")t.prodManual++; else if(st.basisW==="purchases")t.prodPurchase++; else t.prodNoCost++;});
   S.ads.forEach(function(a){t.ads+=num(a.amount);});
@@ -672,7 +678,8 @@ function viewStock(){
     var adjP=st.adjP||0, adjW=st.adjW||0;
     var provenance='اتجاب '+qn(st.pQty+st.wQty)+' · اتباع '+qn(st.soldP+st.soldW)+(adjP+adjW?' · تعديل '+qn(adjP+adjW):'');
     return '<div class="row"><div style="min-width:0"><div class="t">'+esc(p.name)+(p.ex?'<span class="tag ex">مثال</span>':'')+(p.archived?'<span class="tag bad">مؤرشف</span>':'')+'</div>'+
-      '<div style="margin-top:4px"><span class="pill">بلانو: '+qn(st.remP)+' علبة</span><span class="pill">باورد: '+qn(st.remW)+' علبة</span></div>'+
+      '<div style="margin-top:4px"><span class="pill'+(st.remP<-0.004?" bad":"")+'">بلانو: '+qn(st.remP)+' علبة</span><span class="pill'+(st.remW<-0.004?" bad":"")+'">باورد: '+qn(st.remW)+' علبة</span></div>'+
+      (st.shortP+st.shortW>0.004?'<div class="s" style="color:var(--red);font-weight:700">ناقص '+qn(st.shortP+st.shortW)+' علبة — اتباع أكتر ما اتجاب</div>':'')+
       '<div class="s">'+provenance+'</div>'+
       '<div style="margin-top:2px">'+costPill(st,"p")+costPill(st,"w")+'</div>'+
       '<div class="s" style="font-size:11.5px">التكلفة بتتحسب من المشتريات لوحدها. التكلفة اليدوية احتياطية بس للمنتج اللي لسه مشترتهوش.</div>'+
@@ -681,15 +688,19 @@ function viewStock(){
       '<div class="a"><div class="num">'+money(st.value)+'</div><div class="s">قيمة المخزون</div></div></div>';
   }).join(""):'<div class="empty">ضيف منتجاتك الأول.</div>';
   var boxes=0, adj=0;
-  list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.remP+sx.remW;adj+=(sx.adjP||0)+(sx.adjW||0);});
+  list.forEach(function(pp){var sx=productStats(pp.id);boxes+=sx.keepP+sx.keepW;adj+=(sx.adjP||0)+(sx.adjW||0);});
   var movedIn=0, movedOut=0;
   S.purchases.forEach(function(pp){movedIn+=num(pp.qty);});
   S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){movedOut+=num(l.qty);});});
-  return strip([{k:"منتجات",v:qn(list.length)},{k:"علب متبقية",v:qn(boxes)},{k:"قيمة المخزون",v:money(t.stock)}])+
+  var chips=[{k:"منتجات",v:qn(list.length)},{k:"علب متبقية",v:qn(boxes)},{k:"قيمة المخزون",v:money(t.stock)}];
+  if(t.shortCount)chips.push({k:"ناقص",v:qn(t.shortQty),cls:"r"});
+  return strip(chips)+
     '<div class="card"><h2>المخزون <span class="sub">'+money(t.stock)+'</span></h2>'+
     '<div class="hint" style="margin-top:0">البضاعة بس: كل منتج وكام علبة باقية وقيمتها وتكلفتها. اتجاب '+qn(movedIn)+' علبة · اتباع '+qn(movedOut)+(adj?' · تعديل '+qn(adj):'')+'.</div>'+
+    (t.shortCount?'<div class="hint" style="color:var(--red);font-weight:700">في '+qn(t.shortCount)+' منتج اتباع أكتر ما اتجاب ('+qn(t.shortQty)+' علبة ناقصة). الناقص مش محسوب في قيمة المخزون — لو ده مش صح، سجّل المشترى الناقص.</div>':'')+
     (body||'<div class="empty">ضيف منتجاتك الأول.</div>')+
     '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
+    (t.archivedCount?'<div class="line"><span class="lbl">مؤرشف (مش في القايمة)</span><span class="val">'+qn(t.archivedCount)+' منتج · '+money(t.stockArchived)+'</span></div>':'')+
     '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
 }
 
