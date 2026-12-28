@@ -1554,7 +1554,7 @@ function personalMirrors(){
   function push(rec,kind,amt,desc){
     if(!rec||normMethod(rec.method)!==PERSONAL_SRC)return;
     if(!(amt>0.004))return;
-    out.push({id:"auto:"+rec.id,date:rec.date,kind:kind,amount:amt,method:PERSONAL_SRC,note:"تلقائي — "+desc,auto:1});
+    out.push({id:"auto:"+rec.id,date:rec.date,kind:kind,amount:amt,method:PERSONAL_SRC,note:desc,auto:1});
   }
   S.payments.forEach(function(p){push(p,"out",num(p.amount),"عميل دفع على حسابك الشخصي");});
   S.supplierPayments.forEach(function(p){push(p,"in",num(p.amount),"دفعت لمورد من حسابك الشخصي");});
