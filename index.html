@@ -542,7 +542,6 @@ function invoiceText(o){
     if(left<=0.004)L.push("الفاتورة دي متدفعة بالكامل ✓");
     else L.push("الباقي "+money(left)+" ج.م"+(o.due?" مستحق "+dmy(o.due):"")+"، وتقدر تسدد كاش أو إنستاباي.");
   }
-  L.push("لو محتاج أي تفاصيل أو تعديل في الفاتورة، أنا تحت أمرك.");
   L.push(STORE_NAME);
   return L.join("\n");
 }
