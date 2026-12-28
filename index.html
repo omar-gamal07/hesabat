@@ -2354,7 +2354,7 @@ function lineHTML(i,l){
     '<label>سعر العلبة (ج.م)</label><input data-f="price" type="number" inputmode="decimal" min="0" step="0.01" value="'+(l&&l.price!=null?l.price:"")+'">'+
   '</div>';
 }
-function payRowsMake(wrapId,hintId,totalFn,initial){
+function payRowsMake(wrapId,hintId,totalFn,initial,defM){
   var rows=(initial&&initial.length)?initial.map(function(r){return {m:r.m||"",a:r.a==null?"":String(r.a)};}):[{m:"",a:""}],touched=!!(initial&&initial.length);
   function num2(v){return num(v);}
   function total(){return num2(totalFn());}
@@ -2375,7 +2375,7 @@ function payRowsMake(wrapId,hintId,totalFn,initial){
       el.onclick=function(){collect();rows.splice(+el.getAttribute("data-rm"),1);if(!rows.length)rows=[{m:"",a:""}];draw();};});
   }
   function draw(){
-    if(!touched){var t=total();rows=[{m:rows[0]?rows[0].m:"",a:t>0.004?String(t):""}];}
+    if(!touched){var t=total();rows=[{m:(rows[0]&&rows[0].m)?rows[0].m:(defM||""),a:t>0.004?String(t):""}];}
     document.getElementById(wrapId).innerHTML=rows.map(function(r,i){
       return '<div class="payrow" data-i="'+i+'"><select data-f="m">'+optSources(r.m)+'</select>'+
         '<input data-f="a" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="'+esc(r.a)+'">'+
@@ -2687,8 +2687,12 @@ function orderEditForm(id){
     });
     rec();
   }
-  var initPays=S.payments.filter(function(p){return p.orderId===o.id;}).map(function(p){return {m:p.method||"كاش",a:p.amount};});
-  var payUI=payRowsMake("eoPayRows","eoPayHint",total,initPays);
+  var ordPays=S.payments.filter(function(p){return p.orderId===o.id;});
+  var oldTotal=orderTotal(o);
+  var autoFull=ordPays.length===1&&ordPays[0].auto&&Math.abs(num(ordPays[0].amount)-oldTotal)<0.005;
+  var initPays=(ordPays.length&&!autoFull)?ordPays.map(function(p){return {m:p.method||"كاش",a:p.amount};}):[];
+  var defM=ordPays.length?(ordPays[0].method||"كاش"):autoPayMethod(o.id);
+  var payUI=payRowsMake("eoPayRows","eoPayHint",total,initPays,defM);
   payUI.draw();
   $("#eoAddPayRow").onclick=function(){payUI.add();};
   drawLines();
