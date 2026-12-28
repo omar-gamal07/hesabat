@@ -83,6 +83,7 @@ button{font-family:inherit}
 .btn.small{padding:8px 11px;font-size:13px;width:auto;border-radius:10px}
 .btn.danger{background:#fff;color:var(--red);border:1px solid #F0C9C3}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.invno{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:800;color:var(--navy);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
 .iconbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font-size:13.5px;font-weight:700;color:var(--navy);text-decoration:none;display:inline-block}
 .iconbtn.muted{color:#9AA1AE;border-style:dashed}
 nav#tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:7px 2px calc(7px + env(safe-area-inset-bottom))}
@@ -758,7 +759,7 @@ function viewOrders(){
   var t0=totals();
   var body=list.length?list.map(function(o){
     var tr=byId(S.traders,o.traderId);
-    return '<div class="row"><div style="min-width:0"><div class="t">#'+o.no+' · '+esc(traderName(o.traderId))+(o.ex?'<span class="tag ex">مثال</span>':'')+
+    return '<div class="row"><div style="min-width:0"><div class="t"><button class="invno" data-act="invoice" data-id="'+o.id+'">#'+o.no+'</button> · '+esc(traderName(o.traderId))+(o.ex?'<span class="tag ex">مثال</span>':'')+
       orderBadge(o,map)+'</div>'+
       '<div class="s">'+dmy(o.date)+(o.pay==="آجل"&&o.due?' · مستحق '+dmy(o.due):'')+' · '+(o.lines||[]).length+' صنف · '+esc((o.lines||[]).map(function(l){return prodName(l.productId)+" × "+qn(l.qty);}).join("، "))+'</div></div>'+
       '<div class="a"><div class="num">'+money(orderTotal(o))+'</div>'+
@@ -1371,7 +1372,7 @@ function viewSales(){
   var map=orderLedgerMap();
   var body=list.length?list.map(function(o){
     var tr=byId(S.traders,o.traderId);
-    return '<div class="row"><div style="min-width:0"><div class="t">#'+o.no+' · '+esc(traderName(o.traderId))+(o.ex?'<span class="tag ex">مثال</span>':'')+orderBadge(o,map)+'</div>'+
+    return '<div class="row"><div style="min-width:0"><div class="t"><button class="invno" data-act="invoice" data-id="'+o.id+'">#'+o.no+'</button> · '+esc(traderName(o.traderId))+(o.ex?'<span class="tag ex">مثال</span>':'')+orderBadge(o,map)+'</div>'+
       '<div class="s">'+dmy(o.date)+(o.pay==="آجل"&&o.due?' · مستحق '+dmy(o.due):'')+' · '+(o.lines||[]).length+' صنف</div></div>'+
       '<div class="a"><div class="num">'+money(orderTotal(o))+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
@@ -2220,7 +2221,7 @@ function viewProduct(){
     var badge=isCash(o)?'<span class="tag ok">كاش</span>'
       :(r&&r.left<=0.004?'<span class="tag ok">آجل · متدفعة</span>'
       :(r&&r.late>0?'<span class="tag bad">متأخر '+r.late+' يوم</span>':'<span class="tag">آجل</span>'));
-    return '<div class="row"><div style="min-width:0"><div class="t">#'+o.no+' · '+esc(traderName(o.traderId))+' '+badge+'</div>'+
+    return '<div class="row"><div style="min-width:0"><div class="t"><button class="invno" data-act="invoice" data-id="'+o.id+'">#'+o.no+'</button> · '+esc(traderName(o.traderId))+' '+badge+'</div>'+
       '<div class="s">'+dmy(o.date)+' · '+qn(l.qty)+' علبة '+(l.kind==="power"?"باورد":"بلانو")+' × '+money(l.price)+'</div></div>'+
       '<div class="a"><div class="num">'+money(total)+'</div>'+
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
@@ -2277,7 +2278,7 @@ function viewTraderStatement(){
       :(r.due?'<span class="tag">مستحق '+dmy(r.due)+'</span>':'<span class="tag">من غير ميعاد</span>')));
     var items=(o.lines||[]).map(function(x2){return prodName(x2.productId)+" × "+qn(x2.qty);}).join("، ");
     var payTxt=r.left<=0.004?"متدفعة بالكامل":("مدفوع منها "+money(r.covered)+" · فاضل "+money(r.left));
-    return '<div class="row"><div style="min-width:0"><div class="t">#'+o.no+' '+badge+'</div>'+
+    return '<div class="row"><div style="min-width:0"><div class="t"><button class="invno" data-act="invoice" data-id="'+o.id+'">#'+o.no+'</button> '+badge+'</div>'+
       '<div class="s">'+dmy(o.date)+' · '+esc(items)+'</div>'+
       '<div class="s">'+payTxt+'</div></div>'+
       '<div class="a"><div class="num">'+money(r.total)+'</div>'+
@@ -3384,7 +3385,7 @@ document.addEventListener("click",function(e){
     else if(tt==="exp"){VIEW="expenses";render();}
   }
   else if(act==="txEdit"){
-    var te=a.getAttribute("data-t"), ti=a.getAttribute("data-id"); closeSheet();
+    var te=a.getAttribute("data-t"), ti=a.getAttribute("data-id"); closeSheet(true); SHEET_HIST=false;
     if(te==="sale")orderEditForm(ti);
     else if(te==="buy")editPurchaseForm(ti);
     else if(te==="pay")editPaymentForm(ti);
@@ -3393,7 +3394,7 @@ document.addEventListener("click",function(e){
   else if(act==="txDel"){
     var td=a.getAttribute("data-t"), di=a.getAttribute("data-id");
     var dk=td==="sale"?"order":(td==="buy"?"purchase":(td==="pay"?"payment":"supPayment"));
-    closeSheet();
+    closeSheet(true); SHEET_HIST=false;
     var db=document.createElement("button");
     db.setAttribute("data-act","del"); db.setAttribute("data-kind",dk); db.setAttribute("data-id",di);
     document.body.appendChild(db); db.click(); db.remove();
