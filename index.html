@@ -1462,6 +1462,7 @@ function viewAds(){
     return '<div class="row"><div><div class="t">'+esc(a.channel||"")+(a.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
       '<div class="s">'+dmy(a.date)+(a.note?" · "+esc(a.note):"")+'</div></div>'+
       '<div class="a"><div class="num">'+money(a.amount)+'</div>'+
+      '<button class="iconbtn" data-act="editAd" data-id="'+a.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="ad" data-id="'+a.id+'">حذف</button></div></div>';
   },"newAd","إعلان");
 }
@@ -1476,6 +1477,7 @@ function viewExpenses(){
     return '<div class="row"><div><div class="t">'+esc(e.type||"")+(e.ex?'<span class="tag ex">مثال</span>':'')+'</div>'+
       '<div class="s">'+dmy(e.date)+(e.note?" · "+esc(e.note):"")+'</div></div>'+
       '<div class="a"><div class="num">'+money(e.amount)+'</div>'+
+      '<button class="iconbtn" data-act="editExpense" data-id="'+e.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="expense" data-id="'+e.id+'">حذف</button></div></div>';
   },"newExpense","مصروف");
 }
@@ -1819,7 +1821,8 @@ function viewAdjustments(){
     var k=a.kind==="power"?"باورد":"بلانو";
     return '<div class="row"><div><div class="t">'+esc(prodName(a.productId))+' <span class="tag">'+esc(a.reason||"")+'</span></div>'+
       '<div class="s">'+dmy(a.date)+' · '+k+' · '+(num(a.qty)>0?"+":"")+qn(a.qty)+' علبة'+(a.note?" · "+esc(a.note):"")+'</div></div>'+
-      '<div class="a"><button class="iconbtn" data-act="del" data-kind="adjustment" data-id="'+a.id+'">حذف</button></div></div>';
+      '<div class="a"><button class="iconbtn" data-act="editAdjust" data-id="'+a.id+'">تعديل</button>'+
+      '<button class="iconbtn" data-act="del" data-kind="adjustment" data-id="'+a.id+'">حذف</button></div></div>';
   },"newAdjust","تعديل مخزون");
 }
 
@@ -1944,6 +1947,72 @@ function newExpenseForm(){
     S.expenses.push({id:uid(),date:$("#eDate").value||todayISO(),type:$("#eType").value,amount:amt,method:em,note:$("#eNote").value.trim()});
     rememberAccount(em);
     save();closeSheet();
+  };
+}
+function editAdForm(id){
+  var a=byId(S.ads,id); if(!a)return;
+  var chans=["فيسبوك","انستجرام","جوجل","تيك توك","تاني"];
+  if(chans.indexOf(a.channel)<0)chans.push(a.channel||"تاني");
+  openSheet('<h3>تعديل إعلان<button data-close="1">×</button></h3>'+
+    '<label>التاريخ</label><input type="date" id="aDate" value="'+(a.date||todayISO())+'">'+
+    '<label>القناة</label><select id="aCh">'+chans.map(function(c){return '<option'+(c===a.channel?' selected':'')+'>'+esc(c)+'</option>';}).join("")+'</select>'+
+    '<label>المبلغ (ج.م)</label><input id="aAmt" type="number" inputmode="decimal" min="0" step="0.01" value="'+num(a.amount)+'">'+
+    '<label>دفعت من</label><select id="aMethod">'+optSources(a.method)+'</select>'+
+    '<label>ملاحظات (اختياري)</label><input id="aNote" value="'+esc(a.note||"")+'">'+
+    '<div class="actions"><button class="btn" id="aSave">احفظ التعديل</button></div>');
+  $("#aSave").onclick=function(){
+    var amt=num($("#aAmt").value); if(amt<=0){alert("اكتب المبلغ");return;}
+    var am=$("#aMethod").value;
+    if(srcMissing(am)){alert("اختار المصدر اللي دفعت منه: كاش / إنستاباي / محفظة / حسابي الشخصي");return;}
+    a.date=$("#aDate").value||todayISO(); a.channel=$("#aCh").value; a.amount=amt;
+    a.method=am; a.note=$("#aNote").value.trim();
+    clearEx(a);
+    rememberAccount(am);
+    save();closeSheet();render();
+  };
+}
+function editExpenseForm(id){
+  var e=byId(S.expenses,id); if(!e)return;
+  var types=["شحن","تغليف","عمولة","تاني"];
+  if(types.indexOf(e.type)<0)types.push(e.type||"تاني");
+  openSheet('<h3>تعديل مصروف<button data-close="1">×</button></h3>'+
+    '<label>التاريخ</label><input type="date" id="eDate" value="'+(e.date||todayISO())+'">'+
+    '<label>النوع</label><select id="eType">'+types.map(function(t){return '<option'+(t===e.type?' selected':'')+'>'+esc(t)+'</option>';}).join("")+'</select>'+
+    '<label>المبلغ (ج.م)</label><input id="eAmt" type="number" inputmode="decimal" min="0" step="0.01" value="'+num(e.amount)+'">'+
+    '<label>دفعت من</label><select id="eMethod">'+optSources(e.method)+'</select>'+
+    '<label>ملاحظات (اختياري)</label><input id="eNote" value="'+esc(e.note||"")+'">'+
+    '<div class="actions"><button class="btn" id="eSave">احفظ التعديل</button></div>');
+  $("#eSave").onclick=function(){
+    var amt=num($("#eAmt").value); if(amt<=0){alert("اكتب المبلغ");return;}
+    var em=$("#eMethod").value;
+    if(srcMissing(em)){alert("اختار المصدر اللي دفعت منه: كاش / إنستاباي / محفظة / حسابي الشخصي");return;}
+    e.date=$("#eDate").value||todayISO(); e.type=$("#eType").value; e.amount=amt;
+    e.method=em; e.note=$("#eNote").value.trim();
+    clearEx(e);
+    rememberAccount(em);
+    save();closeSheet();render();
+  };
+}
+function editAdjustmentForm(id){
+  var a=byId(S.adjustments||[],id); if(!a)return;
+  var reasons=["جرد","تالف","هدية","تصحيح"];
+  if(reasons.indexOf(a.reason)<0)reasons.push(a.reason||"جرد");
+  openSheet('<h3>تعديل حركة مخزون<button data-close="1">×</button></h3>'+
+    '<label>المنتج</label><select id="ajProd">'+optProducts(a.productId)+'</select>'+
+    '<div class="grid2"><div><label>النوع</label><select id="ajKind"><option value="plano"'+(a.kind!=="power"?' selected':'')+'>بلانو</option><option value="power"'+(a.kind==="power"?' selected':'')+'>باورد</option></select></div>'+
+    '<div><label>العدد (بالسالب لو بتنقص)</label><input id="ajQty" type="number" inputmode="numeric" step="1" value="'+num(a.qty)+'"></div></div>'+
+    '<label>التاريخ</label><input type="date" id="ajDate" value="'+(a.date||todayISO())+'">'+
+    '<label>السبب</label><select id="ajReason">'+reasons.map(function(r){return '<option'+(r===a.reason?' selected':'')+'>'+esc(r)+'</option>';}).join("")+'</select>'+
+    '<label>ملاحظات (اختياري)</label><input id="ajNote" value="'+esc(a.note||"")+'">'+
+    '<div class="actions"><button class="btn" id="ajEditSave">احفظ التعديل</button></div>'+
+    '<div class="hint">لو غيّرت المنتج أو النوع، الحركة بتتنقل عليه — والمخزون بيتحسب من جديد.</div>');
+  $("#ajEditSave").onclick=function(){
+    var q=num($("#ajQty").value);
+    if(!q){alert("اكتب عدد (بالسالب لو بتنقص)");return;}
+    a.productId=$("#ajProd").value||a.productId; a.kind=$("#ajKind").value; a.qty=q;
+    a.date=$("#ajDate").value||todayISO(); a.reason=$("#ajReason").value; a.note=$("#ajNote").value.trim();
+    clearEx(a);
+    save();closeSheet();render();
   };
 }
 function newPaymentForm(presetTrader){
@@ -2647,7 +2716,9 @@ function orderEditForm(id){
   draftLines=(o.lines||[]).map(function(l){return {productId:l.productId,kind:(l.kind||"plano"),qty:num(l.qty),price:num(l.price)};});
   if(!draftLines.length)draftLines=[{productId:(S.products[0]||{}).id||"",kind:"plano",qty:1,price:""}];
   openSheet('<h3>تعديل أوردر #'+o.no+'<button data-close="1">×</button></h3>'+
-    '<div class="hint" style="margin-top:0">'+esc(traderName(o.traderId))+' · '+(o.lines||[]).length+' صنف</div>'+
+    '<div class="grid2"><div><label>العميل</label><select id="eoTraders">'+optTraders(o.traderId)+'</select></div>'+
+    '<div><label>التاريخ</label><input type="date" id="eoDate" value="'+(o.date||todayISO())+'"></div></div>'+
+    '<div class="hint" style="margin-top:4px">'+(o.lines||[]).length+' صنف</div>'+
     '<div style="margin-top:8px;font-weight:800;font-size:13px;color:var(--muted)">الأصناف</div>'+
     '<div id="linesWrap"></div>'+
     '<button class="btn ghost small" id="addLine">＋ صنف تاني</button>'+
@@ -2704,7 +2775,10 @@ function orderEditForm(id){
     if(cash){ $("#eoDays").value=""; $("#eoDue").value=""; }
     else { if(!$("#eoDays").value)$("#eoDays").value=30; if(!$("#eoDue").value)$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value)); }
   };
-  $("#eoDays").oninput=function(){$("#eoDue").value=addDays(o.date||todayISO(),num($("#eoDays").value));};
+  $("#eoDate").onchange=function(){
+    if($("#eoPay").value!=="كاش")$("#eoDue").value=addDays(this.value||todayISO(),num($("#eoDays").value)||30);
+  };
+  $("#eoDays").oninput=function(){$("#eoDue").value=addDays(($("#eoDate")&&$("#eoDate").value)||o.date||todayISO(),num($("#eoDays").value));};
   var eoWarned=false;
   $("#eoSave").onclick=function(){
     collect();
@@ -2732,13 +2806,24 @@ function orderEditForm(id){
     o.pay=pay;
     o.status=$("#eoStatus").value;
     o.note=$("#eoNote").value.trim();
+    var newTid=$("#eoTraders")?$("#eoTraders").value:o.traderId;
+    var newDate=($("#eoDate")&&$("#eoDate").value)?$("#eoDate").value:(o.date||todayISO());
+    if(newTid&&newTid!==o.traderId)S.payments.forEach(function(p){if(p.orderId===o.id)p.traderId=newTid;});
+    if(newDate!==o.date)S.payments.forEach(function(p){if(p.orderId===o.id)p.date=newDate;});
+    o.traderId=newTid||o.traderId;
+    o.date=newDate;
     o.due=pay==="آجل"?($("#eoDue").value||addDays(o.date||todayISO(),30)):"";
     clearEx(o);
-    S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
-    if(isDone(o)&&pr.length){
-      pr.forEach(function(r){S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:num(r.a),method:r.m,
-        note:"دفعة أوردر #"+o.no+(pr.length>1?" (مقسّمة)":" (كاش)"),orderId:o.id,auto:1});});
-      rememberAccount(pr[pr.length-1].m);
+    if(pay==="كاش"){
+      S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
+      if(isDone(o)&&pr.length){
+        pr.forEach(function(r){S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:num(r.a),method:r.m,
+          note:"دفعة أوردر #"+o.no+(pr.length>1?" (مقسّمة)":" (كاش)"),orderId:o.id,auto:1});});
+        rememberAccount(pr[pr.length-1].m);
+      }
+    } else {
+      /* آجل: الدفعات اليدوية اللي على الأوردر تفضل زي ما هي، والتلقائية بتتشال */
+      S.payments=S.payments.filter(function(p){return !(p.orderId===o.id&&p.auto);});
     }
     save();closeSheet();render();
   };
@@ -3416,6 +3501,9 @@ document.addEventListener("click",function(e){
   else if(act==="editPurchase")editPurchaseForm(a.getAttribute("data-id"));
   else if(act==="editPayment")editPaymentForm(a.getAttribute("data-id"));
   else if(act==="editSupPay")editSupPayForm(a.getAttribute("data-id"));
+  else if(act==="editAd")editAdForm(a.getAttribute("data-id"));
+  else if(act==="editExpense")editExpenseForm(a.getAttribute("data-id"));
+  else if(act==="editAdjust")editAdjustmentForm(a.getAttribute("data-id"));
   else if(act==="backup"){VIEW="backup";render();}
   else if(act==="export")exportData();
   else if(act==="backupNow")exportData(function(){closeSheet();render();alert("تم حفظ نسخة احتياطية ✓");});
