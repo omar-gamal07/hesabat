@@ -535,7 +535,11 @@ function invoiceText(o){
   });
   L.push("الإجمالي: "+money(orderTotal(o))+" ج.م");
   if(isCash(o)){
-    L.push("تم السداد كاش ✓");
+    var pm={};(S.payments||[]).forEach(function(p){if(p.orderId===o.id)pm[p.method||"كاش"]=1;});
+    var pn=Object.keys(pm);
+    if(pn.length===1&&pn[0]==="كاش")L.push("تم السداد كاش ✓");
+    else if(pn.length)L.push("تم السداد ✓ ("+pn.join(" + ")+")");
+    else L.push("تم السداد كاش ✓");
   } else {
     var row=orderLedgerMap()[o.id];
     var left=row?Math.max(num(row.left),0):orderTotal(o);
@@ -2349,6 +2353,39 @@ function lineHTML(i,l){
     '<label>سعر العلبة (ج.م)</label><input data-f="price" type="number" inputmode="decimal" min="0" step="0.01" value="'+(l&&l.price!=null?l.price:"")+'">'+
   '</div>';
 }
+function payRowsMake(wrapId,hintId,totalFn,initial){
+  var rows=(initial&&initial.length)?initial.map(function(r){return {m:r.m||"",a:r.a==null?"":String(r.a)};}):[{m:"",a:""}],touched=!!(initial&&initial.length);
+  function num2(v){return num(v);}
+  function total(){return num2(totalFn());}
+  function collect(){Array.prototype.forEach.call(document.querySelectorAll("#"+wrapId+" .payrow"),function(el){
+    var i=+el.getAttribute("data-i");
+    rows[i]={m:el.querySelector('[data-f="m"]').value,a:el.querySelector('[data-f="a"]').value};
+  });}
+  function sum(){return rows.reduce(function(t,r){return t+num2(r.a);},0);}
+  function hint(){var h=document.getElementById(hintId);if(!h)return;var t=total(),s2=sum();
+    if(t<=0.004){h.textContent="";return;}
+    var left=t-s2;
+    h.textContent="المحصّل: "+money(s2)+" ج.م · "+(left>0.004?("الباقي آجل: "+money(left)+" ج.م"):(left<-0.004?("أكتر من الإجمالي بـ "+money(-left)+" ج.م"):"كله محصّل ✓"));}
+  function bind(){
+    Array.prototype.forEach.call(document.querySelectorAll("#"+wrapId+" [data-f]"),function(el){
+      el.addEventListener("input",function(){touched=true;collect();hint();});
+      el.addEventListener("change",function(){touched=true;collect();hint();});});
+    Array.prototype.forEach.call(document.querySelectorAll("#"+wrapId+" [data-rm]"),function(el){
+      el.onclick=function(){collect();rows.splice(+el.getAttribute("data-rm"),1);if(!rows.length)rows=[{m:"",a:""}];draw();};});
+  }
+  function draw(){
+    if(!touched){var t=total();rows=[{m:rows[0]?rows[0].m:"",a:t>0.004?String(t):""}];}
+    document.getElementById(wrapId).innerHTML=rows.map(function(r,i){
+      return '<div class="payrow" data-i="'+i+'"><select data-f="m">'+optSources(r.m)+'</select>'+
+        '<input data-f="a" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="'+esc(r.a)+'">'+
+        (rows.length>1?'<button class="iconbtn" data-rm="'+i+'" type="button">×</button>':'<span></span>')+'</div>';
+    }).join("");
+    bind();hint();
+  }
+  return {draw:draw,collect:collect,sum:sum,add:function(){collect();rows.push({m:"كاش",a:""});touched=true;draw();},
+    list:function(){collect();return rows.filter(function(r){return num2(r.a)>0;});},
+    touched:function(){return touched;}};
+}
 function newOrderForm(){
   if(!S.products.length){alert("ضيف منتج الأول");return newProductForm();}
   if(!S.traders.length){alert("ضيف عميل الأول");return newTraderForm();}
@@ -2362,12 +2399,16 @@ function newOrderForm(){
     '<button class="btn ghost small" id="addLine">＋ صنف تاني</button>'+
     '<div class="totalbar"><span>إجمالي الأوردر</span><span id="oTotal">0.00</span></div>'+
     '<label>التحصيل</label><select id="oPay"><option value="كاش">كاش (مدفوع دلوقتي)</option><option value="آجل">آجل (عليه)</option></select>'+
-    '<div id="oCashWrap"><label>طريقة الدفع</label><select id="oMethod">'+optMethods("كاش")+'</select></div>'+
+    '<div id="oCashWrap"><label>التحصيل إزاي</label><div id="oPayRows"></div>'+
+    '<button class="btn ghost small" id="oAddPayRow" type="button">+ طريقة تانية</button><div class="hint" id="oPayHint"></div></div>'+
     '<div id="oCreditWrap" class="hidden"><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="oDays" type="number" inputmode="numeric" min="0" value="30"></div>'+
     '<div><label>تاريخ الاستحقاق</label><input type="date" id="oDue"></div></div></div>'+
     '<label>الحالة</label><select id="oStatus"><option>تم</option><option>مرتجع</option><option>مرفوض</option></select>'+
     '<label>ملاحظات (اختياري)</label><input id="oNote">'+
     '<div class="actions"><button class="btn" id="oSave">احفظ واعمل الفاتورة</button></div>');
+  var payUI=payRowsMake("oPayRows","oPayHint",total);
+  payUI.draw();
+  $("#oAddPayRow").onclick=function(){payUI.add();};
   drawLines();
   $("#addLine").onclick=function(){collect();draftLines.push({productId:S.products[0].id,kind:"plano",qty:1,price:""});drawLines();};
   $("#oTrader").onchange=function(){
@@ -2411,13 +2452,27 @@ function newOrderForm(){
     }
     var pay=$("#oPay").value;
     var oDate=$("#oDate").value||todayISO();
-    var due=pay==="آجل"?($("#oDue").value||addDays(oDate,num($("#oDays").value))):"";
+    var lineTotal=lines.reduce(function(t,l){return t+num(l.qty)*num(l.price);},0);
+    var pr=[];
+    if(pay==="كاش"){
+      pr=payUI.list();
+      if(!pr.length){alert("اكتب المبلغ اللي اتحصّل، أو اختار «آجل»");return;}
+      if(pr.some(function(r){return srcMissing(r.m);})){alert("اختار مصدر الفلوس لكل سطر: كاش / إنستاباي / محفظة / حسابي شخصي");return;}
+      var paidSum=pr.reduce(function(t,r){return t+num(r.a);},0);
+      if(paidSum>lineTotal+0.004&&!confirm("المحصّل "+money(paidSum)+" أكبر من إجمالي الأوردر "+money(lineTotal)+" — تكمل؟"))return;
+      if(paidSum<lineTotal-0.004){
+        if(!confirm("المحصّل "+money(paidSum)+" والباقي "+money(lineTotal-paidSum)+" — هيتحسب آجل مستحق بعد 30 يوم. تكمل؟"))return;
+        pay="آجل";
+      }
+    }
+    var due=pay==="آجل"?($("#oDue").value||addDays(oDate,num($("#oDays").value)||30)):"";
     var o={id:uid(),no:no,date:oDate,traderId:tid,status:$("#oStatus").value,
            note:$("#oNote").value.trim(),lines:lines,pay:pay,due:due};
     S.orders.push(o); S.nextNo=Math.max(S.nextNo||1001,no+1);
-    if(pay==="كاش"&&isDone(o)){
-      S.payments.push({id:uid(),date:oDate,traderId:tid,amount:orderTotal(o),method:$("#oMethod").value,
-        note:"دفعة أوردر #"+no+" (كاش)",orderId:o.id,auto:1});
+    if(isDone(o)&&pr.length){
+      pr.forEach(function(r){S.payments.push({id:uid(),date:oDate,traderId:tid,amount:num(r.a),method:r.m,
+        note:"دفعة أوردر #"+no+(pr.length>1?" (مقسّمة)":" (كاش)"),orderId:o.id,auto:1});});
+      rememberAccount(pr[pr.length-1].m);
     }
     save();closeSheet();showInvoice(o.id);
   };
@@ -2431,7 +2486,7 @@ function newOrderForm(){
     });
   }
   function total(){var t=0;draftLines.forEach(function(l){t+=num(l.qty)*num(l.price);});return t;}
-  function rec(){ $("#oTotal").textContent=money(total()); }
+  function rec(){ $("#oTotal").textContent=money(total()); if(payUI&&!payUI.touched())payUI.draw(); }
   function drawLines(){
     $("#linesWrap").innerHTML=draftLines.map(function(l,i){return lineHTML(i,l);}).join("");
     Array.prototype.forEach.call(document.querySelectorAll("#linesWrap [data-f]"),function(el){
@@ -2597,7 +2652,8 @@ function orderEditForm(id){
     '<button class="btn ghost small" id="addLine">＋ صنف تاني</button>'+
     '<div class="totalbar"><span>إجمالي الأوردر</span><span id="oTotal">0.00</span></div>'+
     '<label>التحصيل</label><select id="eoPay"><option value="كاش"'+(o.pay==="كاش"?' selected':'')+'>كاش</option><option value="آجل"'+(o.pay!=="كاش"?' selected':'')+'>آجل</option></select>'+
-    '<div id="eoCashWrap"'+(o.pay==="كاش"?'':' class="hidden"')+'><label>طريقة الدفع</label><select id="eoMethod">'+optMethods(autoPayMethod(o.id))+'</select></div>'+
+    '<div id="eoCashWrap"'+(o.pay==="كاش"?'':' class="hidden"')+'><label>التحصيل إزاي</label><div id="eoPayRows"></div>'+
+    '<button class="btn ghost small" id="eoAddPayRow" type="button">+ طريقة تانية</button><div class="hint" id="eoPayHint"></div></div>'+
     '<div id="eoCreditWrap"'+(o.pay==="كاش"?' class="hidden"':'')+'><div class="grid2"><div><label>مدة الأجل (يوم)</label><input id="eoDays" type="number" inputmode="numeric" min="0" value="'+(o.pay==="كاش"?"":"30")+'"></div>'+
     '<div><label>تاريخ الاستحقاق</label><input type="date" id="eoDue" value="'+(o.due||"")+'"></div></div>'+
     '<div class="hint">تقدر تعدّل التاريخ بنفسك لو العميل اتفق معاك على ميعاد تاني.</div></div>'+
@@ -2614,7 +2670,7 @@ function orderEditForm(id){
     });
   }
   function total(){var t=0;draftLines.forEach(function(l){t+=num(l.qty)*num(l.price);});return t;}
-  function rec(){var el=$("#oTotal"); if(el)el.textContent=money(total());}
+  function rec(){var el=$("#oTotal"); if(el)el.textContent=money(total()); if(payUI&&!payUI.touched())payUI.draw();}
   function drawLines(){
     $("#linesWrap").innerHTML=draftLines.map(function(l,i){return lineHTML(i,l);}).join("");
     Array.prototype.forEach.call(document.querySelectorAll("#linesWrap [data-f]"),function(el){
@@ -2630,6 +2686,10 @@ function orderEditForm(id){
     });
     rec();
   }
+  var initPays=S.payments.filter(function(p){return p.orderId===o.id;}).map(function(p){return {m:p.method||"كاش",a:p.amount};});
+  var payUI=payRowsMake("eoPayRows","eoPayHint",total,initPays);
+  payUI.draw();
+  $("#eoAddPayRow").onclick=function(){payUI.add();};
   drawLines();
   $("#addLine").onclick=function(){collect();draftLines.push({productId:(S.products[0]||{}).id||"",kind:"plano",qty:1,price:""});drawLines();};
   $("#eoPay").onchange=function(){
@@ -2650,17 +2710,30 @@ function orderEditForm(id){
       if(ws.length){eoWarned=true;showLineWarnings(ws,"eoSave");return;}
     }
     var pay=$("#eoPay").value;
+    var lineTotal=lines.reduce(function(t,l){return t+num(l.qty)*num(l.price);},0);
+    var pr=[];
+    if(pay==="كاش"){
+      pr=payUI.list();
+      if(!pr.length){alert("اكتب المبلغ اللي اتحصّل، أو اختار «آجل»");return;}
+      if(pr.some(function(r){return srcMissing(r.m);})){alert("اختار مصدر الفلوس لكل سطر: كاش / إنستاباي / محفظة / حسابي شخصي");return;}
+      var paidSum=pr.reduce(function(t,r){return t+num(r.a);},0);
+      if(paidSum>lineTotal+0.004&&!confirm("المحصّل "+money(paidSum)+" أكبر من إجمالي الأوردر "+money(lineTotal)+" — تكمل؟"))return;
+      if(paidSum<lineTotal-0.004){
+        if(!confirm("المحصّل "+money(paidSum)+" والباقي "+money(lineTotal-paidSum)+" — هيتحسب آجل مستحق بعد 30 يوم. تكمل؟"))return;
+        pay="آجل";
+      }
+    }
     o.lines=lines;
     o.pay=pay;
     o.status=$("#eoStatus").value;
     o.note=$("#eoNote").value.trim();
     o.due=pay==="آجل"?($("#eoDue").value||addDays(o.date||todayISO(),30)):"";
     clearEx(o);
-    var newTotal=orderTotal(o);
     S.payments=S.payments.filter(function(p){return p.orderId!==o.id;});
-    if(pay==="كاش"&&isDone(o)&&newTotal>0.004){
-      S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:newTotal,method:$("#eoMethod").value,
-        note:"دفعة أوردر #"+o.no+" (كاش)",orderId:o.id,auto:1});
+    if(isDone(o)&&pr.length){
+      pr.forEach(function(r){S.payments.push({id:uid(),date:o.date,traderId:o.traderId,amount:num(r.a),method:r.m,
+        note:"دفعة أوردر #"+o.no+(pr.length>1?" (مقسّمة)":" (كاش)"),orderId:o.id,auto:1});});
+      rememberAccount(pr[pr.length-1].m);
     }
     save();closeSheet();render();
   };
