@@ -2674,7 +2674,8 @@ function showInvoice(id){
     '<div class="invtext">'+esc(invoiceText(o))+'</div>'+
     (link?('<div class="actions"><a class="btn wa" href="'+link+'" target="_blank" rel="noopener">افتح واتساب وابعت الفاتورة</a></div>'):
       '<div class="hint">مفيش تليفون للعميل «'+esc(tr?tr.name:"")+'». ضيفه من صفحة العملاء.</div>')+
-    '<div class="actions">'+(tr?callBtn(tr):'')+'<button class="btn ghost" id="copyInv">انسخ نص الفاتورة</button></div>'+
+    '<div class="actions">'+(tr?callBtn(tr):'')+'<button class="btn ghost" id="copyInv">انسخ نص الفاتورة</button>'+
+      '<button class="btn ghost" data-act="editOrder" data-id="'+o.id+'">تعديل الفاتورة</button></div>'+
     '<div class="hint">لو الزرار مفتحش واتساب، انسخ النص وابعته بنفسك.</div>');
   $("#copyInv").onclick=function(){
     var t=invoiceText(o);
