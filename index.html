@@ -23,7 +23,7 @@ header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;paddin
 header .grow{flex:1;min-width:0}
 header h1{font-size:16px;margin:0;font-weight:800;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header .sub{font-size:12px;opacity:.78;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hbtn{background:rgba(255,255,255,.13);border:0;color:#fff;border-radius:12px;padding:9px 11px;font-size:16px;font-family:inherit;line-height:1}
+.hbtn{background:rgba(255,255,255,.13);border:0;color:#fff;border-radius:12px;padding:9px 11px;font-size:16px;font-family:inherit;line-height:1;display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px}
 main{padding:14px 13px 6px;max-width:640px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:13px;margin-bottom:12px}
 .card h2{font-size:14.5px;margin:0 0 8px;color:var(--navy);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -113,7 +113,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);background
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 #gsbar{position:sticky;top:0;z-index:19;background:var(--bg);padding:8px 13px 4px;max-width:640px;margin:0 auto}
 #gsbar input{font-size:14.5px;padding:9px 12px;border-radius:12px;background:#fff}
-#fab{position:fixed;left:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:31;width:54px;height:54px;border-radius:50%;border:0;background:var(--navy);color:#fff;font-size:28px;line-height:1;font-family:inherit;box-shadow:0 6px 18px rgba(16,24,40,.28)}
+#fab{position:fixed;left:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:31;width:54px;height:54px;border-radius:50%;border:0;background:var(--navy);color:#fff;font-size:28px;line-height:1;font-family:inherit;box-shadow:0 6px 18px rgba(16,24,40,.28);display:inline-flex;align-items:center;justify-content:center}
 #fab:active{background:#16203a}
 details.card>summary{list-style:none;cursor:pointer;font-size:14.5px;font-weight:800;color:var(--navy);display:flex;justify-content:space-between;align-items:center}
 details.card>summary::-webkit-details-marker{display:none}
@@ -178,9 +178,9 @@ nav#tabs button.on::before{transition:width var(--m2) var(--me)}
 </head>
 <body>
 <header>
-  <button class="hbtn" id="menuBtn" aria-label="القائمة">☰</button>
+  <button class="hbtn" id="menuBtn" aria-label="القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></button>
   <div class="grow"><h1 id="ttl">حسابات Lens Aura</h1><div class="sub" id="sub">جملة بالعلبة — بضاعة، فلوس، وعملاء</div></div>
-  <button class="hbtn" id="backupBtn" aria-label="نسخة احتياطية">⤓</button>
+  <button class="hbtn" id="backupBtn" aria-label="نسخة احتياطية"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg></button>
 </header>
 <div id="gsbar"><input id="gsq" type="search" placeholder="دوّر في كل حاجة: منتج، عميل، مورد، فاتورة، مبلغ" autocomplete="off" enterkeyhint="search"></div>
 <main id="view"></main>
@@ -191,7 +191,7 @@ nav#tabs button.on::before{transition:width var(--m2) var(--me)}
   <button data-view="traders"><span class="ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.2 11H5.2z"/><path d="M4 9l1.6-5h12.8L20 9"/><path d="M9.5 13.5h5"/></svg></span>العملاء</button>
   <button data-view="suppliers"><span class="ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l6-4v17"/><path d="M9 21V10l6 3v8"/><path d="M15 21V14l6 2v5"/><path d="M3 21h18"/></svg></span>الموردين</button>
 </nav>
-<button id="fab" aria-label="إضافة">＋</button>
+<button id="fab" aria-label="إضافة"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
 <div class="lock hidden" id="vault"></div>
 <div class="sheet hidden" id="sheet"><div class="panel" id="panel"></div></div>
 <script>
