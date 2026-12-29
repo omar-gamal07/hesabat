@@ -212,8 +212,11 @@ function monthRows(){
     if(!byM[k])byM[k]={fund:0,exp:0};
     if(m.kind==="fund")byM[k].fund+=num(m.amount); else byM[k].exp+=num(m.amount);
   });
+  var startK=(S&&S.meta&&Array.isArray(S.meta.months)&&S.meta.months.length)?"2026-01":null;
   keys.forEach(function(k){
     var r=byM[k]||{fund:0,exp:0};
+    if(startK&&k<startK){out.push({k:k,open:0,fund:r.fund,exp:r.exp,close:r.fund-r.exp,pre:1});return;}
+    if(startK&&k===startK)bal=num(S.meta.opening);
     out.push({k:k,open:bal,fund:r.fund,exp:r.exp,close:bal+r.fund-r.exp});
     bal=bal+r.fund-r.exp;
   });
@@ -324,7 +327,12 @@ function monthEnd(k){
   return d.toISOString().slice(0,10);
 }
 function exportRows(){
-  var y="2026",ms=yearMonths(y);
+  var byYear={};
+  moves().forEach(function(m){var d=String(m.date||"").slice(0,4);if(/^\d{4}$/.test(d))byYear[d]=(byYear[d]||0)+1;});
+  var y="",best=-1;
+  Object.keys(byYear).sort().forEach(function(k){if(byYear[k]>=best){best=byYear[k];y=k;}});
+  y=y||todayISO().slice(0,4);
+  var ms=yearMonths(y);
   function half(a,b){
     var seg=ms.slice(a,b),names=EN_MONTHS.slice(a,b);
     var head=[{s:"البيان",b:1}],dates=[""],tot=[{s:"اجمالي العهده",b:1}];
@@ -367,7 +375,7 @@ function exportRows(){
 async function exportXlsx(){
   var r=exportRows();
   var blob=buildXlsx([{name:"الخزينه",rows:r.top},{name:"المصروفات",rows:r.det}]);
-  var name="مصروفات 2026-"+todayISO()+".xlsx";
+  var name="masareef-"+todayISO()+".xlsx";
   var file=null;
   try{file=new File([blob],name,{type:blob.type});}catch(e){}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -468,6 +476,7 @@ function tableHtml(rows,exp){
     }
     var ly=String(r.k).slice(0,4),lm=Number(String(r.k).slice(5,7));
     var lab=(AR_MONTHS[lm-1]||r.k)+(ly==="2026"?"":" "+ly.slice(2));
+    if(r.pre)lab=lab+" (قبل ٢٠٢٦)";
     h+='<div class="fr"><div>'+lab+'</div><div>'+qn(r.fund)+'</div><div>'+qn(r.exp)+'</div><div class="'+(r.close<0?"fn":"")+'">'+qn(r.close)+'</div>'+cell+'</div>';
   });
   return h+'</div>';
@@ -596,10 +605,12 @@ $("#menuBtn").onclick=function(){
   sheet('<h3>القائمة<button data-close="1">×</button></h3>'+
     '<button class="mi" id="mImport">استيراد مصروفات 2026<span>›</span></button>'+
     '<button class="mi" id="mExport">تصدير شيت Excel<span>›</span></button>'+
+    '<button class="mi" id="mUndo">امسح استيراد 2026<span>›</span></button>'+
     '<button class="mi" id="mLock">اقفل التطبيق<span>›</span></button>'+
     '<div class="hint">البيانات محفوظة على الجهاز ده بس ومقفولة بالـ PIN. التصدير بيطلع نفس شكل شيت 2026 اللي اتبعت.</div>');
   $("#mImport").onclick=importSheet;
   $("#mExport").onclick=function(){closeSheet();exportXlsx();};
+  $("#mUndo").onclick=function(){undoImport();};
   $("#mLock").onclick=function(){closeSheet();lock();};
 };
 
@@ -740,7 +751,18 @@ function renderPayMonth(){
   var el=$("#payCard");if(!el)return;
   var ym=payYM(),rows=payRows(ym),t=payTotals(ym);
   var h='<h2>شيت مرتبات الشهر <span class="sub2">'+(AR_MONTHS[Number(ym.slice(5,7))-1]||ym)+' '+ym.slice(0,4)+'</span></h2>';
-  h+='<div style="margin-bottom:8px"><input type="month" id="payMon" value="'+esc(ym)+'"></div>';
+  var opts=[],yy=new Date().getFullYear(),mm=new Date().getMonth()+1;
+  for(var i=-14;i<=1;i++){
+    var d2=new Date(Date.UTC(yy,mm-1+i,1)),k2=d2.toISOString().slice(0,7);
+    opts.push(k2);
+  }
+  Object.keys(S.attendance||{}).forEach(function(d){var k3=String(d).slice(0,7);if(opts.indexOf(k3)<0)opts.push(k3);});
+  if(opts.indexOf(ym)<0)opts.push(ym);
+  opts=opts.filter(function(v,i,a){return a.indexOf(v)===i;}).sort().reverse();
+  h+='<div style="margin-bottom:8px"><select id="payMon">'+opts.map(function(k4){
+    var lbl=(AR_MONTHS[Number(k4.slice(5,7))-1]||k4)+" "+k4.slice(0,4);
+    return '<option value="'+k4+'"'+(k4===ym?" selected":"")+'>'+lbl+'</option>';
+  }).join("")+'</select></div>';
   if(!rows.length){h+='<div class="empty">ضيف موظفين الأول من كارت «الموظفين» تحت.</div>';}
   else{
     h+='<div class="fxt"><div class="fh" style="grid-template-columns:1.5fr .55fr .55fr .9fr .9fr .9fr .9fr 1.1fr"><div>الموظف</div><div>أيام</div><div>غياب</div><div>خصم</div><div>سلف</div><div>مكافأة</div><div>إضافي</div><div>الصافي</div></div>';
@@ -748,8 +770,8 @@ function renderPayMonth(){
       h+='<div class="fr" style="grid-template-columns:1.5fr .55fr .55fr .9fr .9fr .9fr .9fr 1.1fr">'+
         '<div style="text-align:right;direction:rtl"><b>'+esc(r.e.name)+'</b><div style="font-size:10px;color:#7A8090">'+esc(r.e.unit||"")+'</div></div>'+
         '<div>'+qn(r.days)+'</div><div class="'+(r.absent?"fn":"")+'">'+qn(r.absent)+'</div>'+
-        '<div class="fn">'+(r.ded?qn(Math.round(r.ded)):"")+'</div>'+
-        '<div class="fn">'+(r.adv?qn(r.adv):"")+'</div>'+
+        '<div class="fn">'+(r.ded?qn(Math.round(r.ded)):"—")+'</div>'+
+        '<div class="fn">'+(r.adv?qn(r.adv):"—")+'</div>'+
         '<div><input data-pb="'+r.e.id+'" type="number" inputmode="decimal" value="'+(r.bonus||"")+'" placeholder="0" style="width:100%;padding:5px 4px;font-size:12px;text-align:center;border-radius:8px"></div>'+
         '<div><input data-po="'+r.e.id+'" type="number" inputmode="decimal" value="'+(r.ot||"")+'" placeholder="0" style="width:100%;padding:5px 4px;font-size:12px;text-align:center;border-radius:8px"></div>'+
         '<div style="font-weight:800" class="'+(r.net<0?"fn":"")+'">'+qn(Math.round(r.net))+'</div></div>';
@@ -789,7 +811,7 @@ function renderAtt(){
   var emps=empAll();
   if(!emps.length)h+='<div class="empty">ضيف موظفين الأول.</div>';
   emps.forEach(function(e){
-    var v=attGet(d,e.id),am=attMonth(payYM(),e.id);
+    var v=attGet(d,e.id),am=attMonth(String(d).slice(0,7),e.id);
     h+='<div class="row"><div><div class="t">'+esc(e.name)+'</div><div class="s">'+esc(e.unit||"")+' · الشهر: '+qn(am.p)+' حاضر · '+qn(am.a)+' غياب · '+qn(am.h)+' نص</div></div>'+
       '<div class="a" style="display:flex;gap:5px">'+
       '<button class="chip '+(v==="p"?"on":"")+'" data-att="p" data-id="'+e.id+'" style="padding:8px 9px;font-size:12px">حاضر</button>'+
@@ -913,6 +935,16 @@ function approvePay(ym){
   S.payrollApproved[ym]=new Date().toISOString();
   save();closeSheet();renderAll();
   toast("اتعتمدت ✓ "+added+" مرتب · "+money(total));
+}
+
+function undoImport(){
+  var n=moves().filter(function(m){return String(m.id||"").indexOf("fx26")===0;}).length;
+  if(!n){alert("مفيش استيراد 2026 محفوظ.");return;}
+  if(!confirm("هيمسح "+qn(n)+" حركة مستوردة من ملف 2026، وأي حركة سجلتها بنفسك هتفضل زي ما هي. تكمل؟"))return;
+  S.moves=S.moves.filter(function(m){return String(m.id||"").indexOf("fx26")!==0;});
+  if(S.meta)S.meta={opening:0,months:[],src:"",at:"",skipped:[]};
+  save();closeSheet();renderAll();
+  toast("اتمسح الاستيراد ("+qn(n)+" حركة)");
 }
 
 /* ---------- lock / boot ---------- */
