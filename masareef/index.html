@@ -44,9 +44,9 @@ input[type=date]{font-size:15px}
 .btn.ghost{background:#fff;border:1.5px solid var(--line);color:var(--navy)}
 .btn.sm{padding:11px;font-size:14px;margin-top:8px}
 .strip{display:flex;gap:7px;overflow-x:auto;padding:0 0 4px;margin-bottom:10px}
-.sc{flex:1 0 auto;min-width:86px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:8px 9px}
+.sc{flex:1 0 auto;min-width:74px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:7px 8px}
 .sc .k{font-size:11px;color:var(--muted);font-weight:700}
-.sc .v{font-size:15px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}
+.sc .v{font-size:14px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sc.r .v{color:var(--red)}.sc.g .v{color:var(--green)}
 .fxt{border:1px solid var(--line);border-radius:13px;overflow:hidden;font-size:11.5px;margin-top:4px}
 .fxt .fh,.fxt .fr{display:grid;grid-template-columns:.95fr 1fr 1fr 1.1fr .45fr;align-items:center}
@@ -381,7 +381,7 @@ function renderStrip(){
     '<div class="sc"><div class="k">العهدة الواردة</div><div class="v" dir="ltr">'+money(t.fund)+'</div></div>'+
     '<div class="sc r"><div class="k">المصروفات</div><div class="v" dir="ltr">'+money(t.exp)+'</div></div>'+
     '<div class="sc '+(t.close<0?"r":"g")+'"><div class="k">رصيد العهدة</div><div class="v" dir="ltr">'+money(t.close)+'</div></div>'+
-    '<div class="sc"><div class="k">مصروف الشهر</div><div class="v" dir="ltr">'+money(cm.exp)+'</div></div>';
+    '<div class="sc"><div class="k">الشهر</div><div class="v" dir="ltr">'+money(cm.exp)+'</div></div>';
   $("#hsub").textContent=(S&&S.meta&&S.meta.at)?("آخر استيراد "+dmy(String(S.meta.at).slice(0,10))+" · "+qn(moves().length)+" حركة"):(qn(moves().length)+" حركة");
 }
 
