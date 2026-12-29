@@ -109,12 +109,25 @@ input[type=date]{font-size:15px}
     <button class="hbtn" id="menuBtn" aria-label="القائمة">☰</button>
   </header>
   <main>
-    <div class="strip" id="strip"></div>
-    <div class="card" id="entryCard"></div>
-    <div class="card" id="monthCard"></div>
-    <div class="card" id="unitsCard"></div>
-    <div class="card" id="catsCard"></div>
-    <div class="card" id="listCard"></div>
+    <div class="seg" id="tabs2" style="margin-bottom:10px">
+      <button data-tab="exp" class="on">المصاريف</button>
+      <button data-tab="pay">المرتبات</button>
+    </div>
+    <div id="expView">
+      <div class="strip" id="strip"></div>
+      <div class="card" id="entryCard"></div>
+      <div class="card" id="monthCard"></div>
+      <div class="card" id="unitsCard"></div>
+      <div class="card" id="catsCard"></div>
+      <div class="card" id="listCard"></div>
+    </div>
+    <div id="payView" class="hidden">
+      <div class="strip" id="payStrip"></div>
+      <div class="card" id="payCard"></div>
+      <div class="card" id="attCard"></div>
+      <div class="card" id="empCard"></div>
+      <div class="card" id="advCard"></div>
+    </div>
   </main>
 </div>
 
@@ -156,6 +169,11 @@ async function decStr(key,blob){return new TextDecoder().decode(await crypto.sub
 function norm(o){
   if(!o||typeof o!=="object")o={};
   if(!Array.isArray(o.moves))o.moves=[];
+  if(!Array.isArray(o.employees))o.employees=[];
+  if(!Array.isArray(o.advances))o.advances=[];
+  if(!o.attendance||typeof o.attendance!=="object")o.attendance={};
+  if(!o.payroll||typeof o.payroll!=="object")o.payroll={};
+  if(!o.payrollApproved||typeof o.payrollApproved!=="object")o.payrollApproved={};
   if(!o.meta||typeof o.meta!=="object")o.meta={opening:0,months:[],src:"",at:""};
   o.moves.forEach(function(m){m.amount=num(m.amount);if(m.kind!=="fund")m.kind="exp";});
   o.version=APP;
@@ -505,7 +523,7 @@ function renderListRows(){
   var h='<div class="hint" style="margin:0 0 6px">'+qn(list.length)+' حركة · إجمالي <span dir="ltr">'+money(sum)+'</span></div>';
   if(!list.length)h+='<div class="empty">مفيش حاجة مطابقة.</div>';
   list.slice(0,listLimit).forEach(function(m){
-    h+='<div class="row" data-open="'+m.id+'"><div><div class="t">'+esc(m.note||m.cat||(m.kind==="fund"?"عهدة":"مصروف"))+'</div>'+
+    h+='<div class="row" data-open="'+m.id+'"><div><div class="t">'+esc(m.note||m.cat||(m.kind==="fund"?"عهدة":"مصروف"))+(m.auto==="payroll"?' <span class="tag" style="font-size:10px;background:#F1EFE9;color:#1F2A44;padding:2px 6px;border-radius:6px">من المرتبات</span>':'')+'</div>'+
       '<div class="s">'+dmy(m.date)+' · '+esc(m.unit||"غير محدد")+' · '+esc(m.kind==="fund"?"عهدة":(m.cat||"غير مصنّف"))+'</div></div>'+
       '<div class="a"><div class="num '+(m.kind==="fund"?"fund":"exp")+'" dir="ltr">'+(m.kind==="fund"?"+":"-")+money(m.amount)+'</div></div></div>';
   });
@@ -535,13 +553,26 @@ function renderList(){
   });
   renderListRows();
 }
+var VIEW2="exp";
 function renderAll(){
+  if(VIEW2==="pay"){renderPay();return;}
   renderStrip();renderMonth();renderUnits();renderCats();renderList();
 }
+function setTab(t){
+  VIEW2=t;
+  $("#expView").classList.toggle("hidden",t!=="exp");
+  $("#payView").classList.toggle("hidden",t!=="pay");
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs2 [data-tab]"),function(b){b.classList.toggle("on",b.getAttribute("data-tab")===t);});
+  renderAll();
+}
+Array.prototype.forEach.call(document.querySelectorAll("#tabs2 [data-tab]"),function(b){
+  b.onclick=function(){setTab(b.getAttribute("data-tab"));};
+});
 /* ---------- edit ---------- */
 function openMove(id){
   var m=null;moves().forEach(function(x){if(x.id===id)m=x;});
   if(!m)return;
+  if(m.auto==="payroll"){alert("الصف ده جاي من شيت المرتبات. عدّله من تاب «المرتبات» واعتمد الشهر تاني.");return;}
   var st={kind:m.kind,date:m.date,unit:m.unit||UNITS[0],cat:m.cat||CATS[0],amount:m.amount,note:m.note||""};
   sheet('<h3>تعديل حركة<button data-close="1">×</button></h3>'+formHtml(st,"e")+
     '<button class="btn" id="eSave" data-save="1">احفظ التعديل</button>'+
@@ -624,6 +655,266 @@ function doImport(p){
   toast("اتستوردت ✓ "+qn(ex.length+fu.length)+" حركة");
 }
 
+/* ---------- المرتبات والحضور والسلف ---------- */
+var payMon="", attDate="", empEdit=null, payTab="list";
+function payYM(){return payMon||todayISO().slice(0,7);}
+function monthDays(ym){var y=+ym.slice(0,4),m=+ym.slice(5,7);return new Date(Date.UTC(y,m,0)).getUTCDate();}
+function empAll(){return (S.employees||[]).filter(function(e){return !e.archived;});}
+function empById(id){var r=null;(S.employees||[]).forEach(function(e){if(e.id===id)r=e;});return r;}
+function dailyRate(e){return num(e.salary)/30;}
+function attGet(d,id){var m=(S.attendance||{})[d];return (m&&m[id])||"";}
+function attSet(d,id,v){
+  if(!S.attendance)S.attendance={};
+  if(!S.attendance[d])S.attendance[d]={};
+  if(S.attendance[d][id]===v)delete S.attendance[d][id]; else S.attendance[d][id]=v;
+  if(!Object.keys(S.attendance[d]).length)delete S.attendance[d];
+}
+function attMonth(ym,id){
+  var p=0,a=0,h=0;
+  Object.keys(S.attendance||{}).forEach(function(d){
+    if(String(d).slice(0,7)!==ym)return;
+    var v=(S.attendance[d]||{})[id];
+    if(v==="p")p++;else if(v==="a")a++;else if(v==="h")h++;
+  });
+  return {p:p,a:a,h:h};
+}
+function advMonth(ym,id){
+  var t=0;(S.advances||[]).forEach(function(x){if(x.empId===id&&String(x.date||"").slice(0,7)===ym)t+=num(x.amount);});
+  return t;
+}
+function advBalance(id){
+  var t=0;(S.advances||[]).forEach(function(x){if(x.empId===id)t+=num(x.amount);});
+  var ded=0;(S.advances||[]).forEach(function(x){
+    if(x.empId!==id)return;
+    var ym=String(x.date||"").slice(0,7);
+    if(S.payrollApproved&&S.payrollApproved[ym])ded+=num(x.amount);
+  });
+  return {total:t,pending:t-ded};
+}
+function payAdj(ym,id){
+  var a=S.payroll&&S.payroll[ym]&&S.payroll[ym][id];
+  return a||{bonus:0,overtime:0};
+}
+function payRow(e,ym){
+  var at=attMonth(ym,e.id),dr=dailyRate(e);
+  var ded=at.a*dr+at.h*dr/2;
+  var adj=payAdj(ym,e.id),adv=advMonth(ym,e.id);
+  var base=num(e.salary)-ded;
+  return {e:e,days:at.p+at.h*0.5,absent:at.a,half:at.h,ded:ded,adv:adv,bonus:num(adj.bonus),ot:num(adj.overtime),
+          net:base+num(adj.bonus)+num(adj.overtime)-adv};
+}
+function payRows(ym){return empAll().map(function(e){return payRow(e,ym);});}
+function payTotals(ym){
+  var rows=payRows(ym),t={net:0,adv:0,bonus:0,ot:0,byUnit:{},count:rows.length};
+  rows.forEach(function(r){
+    t.net+=r.net;t.adv+=r.adv;t.bonus+=r.bonus;t.ot+=r.ot;
+    var u=r.e.unit||"غير محدد";
+    if(!t.byUnit[u])t.byUnit[u]={net:0,count:0};
+    t.byUnit[u].net+=r.net;t.byUnit[u].count++;
+  });
+  return t;
+}
+function manualSalary(ym,unit){
+  var t=0,n=0;
+  moves().forEach(function(m){
+    if(m.auto==="payroll")return;
+    if(m.cat!=="الرواتب")return;
+    if(String(m.date||"").slice(0,7)!==ym)return;
+    if(unit&&(m.unit||"")!==unit)return;
+    t+=num(m.amount);n++;
+  });
+  return {total:t,count:n};
+}
+function isApproved(ym){return !!(S.payrollApproved&&S.payrollApproved[ym]);}
+
+/* ---------- views ---------- */
+function renderPayStrip(){
+  var ym=payYM(),t=payTotals(ym);
+  var el=$("#payStrip");if(!el)return;
+  el.innerHTML='<div class="sc"><div class="k">مرتبات الشهر</div><div class="v" dir="ltr">'+money(t.net)+'</div></div>'+
+    '<div class="sc"><div class="k">الموظفين</div><div class="v">'+qn(t.count)+'</div></div>'+
+    '<div class="sc r"><div class="k">سلف الشهر</div><div class="v" dir="ltr">'+money(t.adv)+'</div></div>'+
+    '<div class="sc '+(isApproved(ym)?"g":"")+'"><div class="k">الحالة</div><div class="v" style="font-size:13px">'+(isApproved(ym)?"معتمد ✓":"لسه")+'</div></div>';
+}
+function renderPayMonth(){
+  var el=$("#payCard");if(!el)return;
+  var ym=payYM(),rows=payRows(ym),t=payTotals(ym);
+  var h='<h2>شيت مرتبات الشهر <span class="sub2">'+(AR_MONTHS[Number(ym.slice(5,7))-1]||ym)+' '+ym.slice(0,4)+'</span></h2>';
+  h+='<div style="margin-bottom:8px"><input type="month" id="payMon" value="'+esc(ym)+'"></div>';
+  if(!rows.length){h+='<div class="empty">ضيف موظفين الأول من كارت «الموظفين» تحت.</div>';}
+  else{
+    h+='<div class="fxt"><div class="fh" style="grid-template-columns:1.5fr .55fr .55fr .9fr .9fr .9fr .9fr 1.1fr"><div>الموظف</div><div>أيام</div><div>غياب</div><div>خصم</div><div>سلف</div><div>مكافأة</div><div>إضافي</div><div>الصافي</div></div>';
+    rows.forEach(function(r){
+      h+='<div class="fr" style="grid-template-columns:1.5fr .55fr .55fr .9fr .9fr .9fr .9fr 1.1fr">'+
+        '<div style="text-align:right;direction:rtl"><b>'+esc(r.e.name)+'</b><div style="font-size:10px;color:#7A8090">'+esc(r.e.unit||"")+'</div></div>'+
+        '<div>'+qn(r.days)+'</div><div class="'+(r.absent?"fn":"")+'">'+qn(r.absent)+'</div>'+
+        '<div class="fn">'+(r.ded?qn(Math.round(r.ded)):"")+'</div>'+
+        '<div class="fn">'+(r.adv?qn(r.adv):"")+'</div>'+
+        '<div><input data-pb="'+r.e.id+'" type="number" inputmode="decimal" value="'+(r.bonus||"")+'" placeholder="0" style="width:100%;padding:5px 4px;font-size:12px;text-align:center;border-radius:8px"></div>'+
+        '<div><input data-po="'+r.e.id+'" type="number" inputmode="decimal" value="'+(r.ot||"")+'" placeholder="0" style="width:100%;padding:5px 4px;font-size:12px;text-align:center;border-radius:8px"></div>'+
+        '<div style="font-weight:800" class="'+(r.net<0?"fn":"")+'">'+qn(Math.round(r.net))+'</div></div>';
+    });
+    h+='</div>';
+    var units=Object.keys(t.byUnit);
+    if(units.length>1){
+      h+='<div class="hint">'+units.map(function(u){return esc(u)+': <b>'+money(t.byUnit[u].net)+'</b> ('+qn(t.byUnit[u].count)+' موظف)';}).join(' · ')+'</div>';
+    }
+    h+='<div class="line" style="margin-top:8px"><span class="lbl">إجمالي الشهر</span><span class="val">'+money(t.net)+' ج.م</span></div>';
+    h+='<button class="btn'+(isApproved(ym)?" ghost":"")+'" id="payApprove">'+(isApproved(ym)?"أعد اعتماد مرتبات الشهر":"اعتمد مرتبات الشهر")+'</button>';
+    h+='<div class="hint">الاعتماد بيسجل صف مصروف واحد لكل موظف في المصروفات تحت «الرواتب» بمصنعه. لو عدّلت وعتمدت تاني، بيستبدل صفوف المرتبات بس ومش بيلمس أي مصروف كتبته بإيدك.</div>';
+    if(isApproved(ym))h+='<div class="hint" style="color:var(--green)">معتمد ✓ — صفوف المرتبات مسجلة في المصروفات.</div>';
+  }
+  el.innerHTML=h;
+  var sel=$("#payMon");if(sel)sel.onchange=function(){payMon=this.value;renderPay();};
+  Array.prototype.forEach.call(el.querySelectorAll("[data-pb]"),function(inp){
+    inp.onchange=function(){setAdj(ym,inp.getAttribute("data-pb"),"bonus",num(this.value));};
+  });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-po]"),function(inp){
+    inp.onchange=function(){setAdj(ym,inp.getAttribute("data-po"),"overtime",num(this.value));};
+  });
+  var ap=$("#payApprove");if(ap)ap.onclick=approveSheet;
+}
+function setAdj(ym,id,k,v){
+  if(!S.payroll)S.payroll={};
+  if(!S.payroll[ym])S.payroll[ym]={};
+  if(!S.payroll[ym][id])S.payroll[ym][id]={bonus:0,overtime:0};
+  S.payroll[ym][id][k]=v;
+  save();renderPayMonth();renderPayStrip();
+}
+function renderAtt(){
+  var el=$("#attCard");if(!el)return;
+  var d=attDate||todayISO();
+  var h='<h2>الحضور <span class="sub2">'+dmy(d)+'</span></h2>';
+  h+='<div style="margin-bottom:10px"><input type="date" id="attD" value="'+esc(d)+'"></div>';
+  var emps=empAll();
+  if(!emps.length)h+='<div class="empty">ضيف موظفين الأول.</div>';
+  emps.forEach(function(e){
+    var v=attGet(d,e.id),am=attMonth(payYM(),e.id);
+    h+='<div class="row"><div><div class="t">'+esc(e.name)+'</div><div class="s">'+esc(e.unit||"")+' · الشهر: '+qn(am.p)+' حاضر · '+qn(am.a)+' غياب · '+qn(am.h)+' نص</div></div>'+
+      '<div class="a" style="display:flex;gap:5px">'+
+      '<button class="chip '+(v==="p"?"on":"")+'" data-att="p" data-id="'+e.id+'" style="padding:8px 9px;font-size:12px">حاضر</button>'+
+      '<button class="chip '+(v==="h"?"on":"")+'" data-att="h" data-id="'+e.id+'" style="padding:8px 9px;font-size:12px">نص</button>'+
+      '<button class="chip '+(v==="a"?"on":"")+'" data-att="a" data-id="'+e.id+'" style="padding:8px 9px;font-size:12px">غياب</button>'+
+      '</div></div>';
+  });
+  el.innerHTML=h;
+  var dd=$("#attD");if(dd)dd.onchange=function(){attDate=this.value;renderAtt();};
+  Array.prototype.forEach.call(el.querySelectorAll("[data-att]"),function(b){
+    b.onclick=function(){attSet(d,b.getAttribute("data-id"),b.getAttribute("data-att"));save();renderAtt();renderPayMonth();renderPayStrip();};
+  });
+}
+function renderEmps(){
+  var el=$("#empCard");if(!el)return;
+  var list=S.employees||[];
+  var h='<h2>الموظفين <span class="sub2">'+qn(empAll().length)+'</span></h2>';
+  if(!list.length)h+='<div class="empty">مفيش موظفين لسه — ضيف الأول.</div>';
+  list.forEach(function(e){
+    h+='<div class="row" data-emp="'+e.id+'"><div><div class="t">'+esc(e.name)+(e.archived?' <span style="font-size:10px;color:#7A8090">(مؤرشف)</span>':'')+'</div>'+
+      '<div class="s">'+esc(e.job||"")+' · '+esc(e.unit||"")+' · مرتب '+money(e.salary)+'</div></div>'+
+      '<div class="a"><div class="num" style="font-size:12px;color:#7A8090">تعديل ›</div></div></div>';
+  });
+  h+='<button class="btn ghost sm" id="empAdd">＋ ضيف موظف</button>';
+  el.innerHTML=h;
+  Array.prototype.forEach.call(el.querySelectorAll("[data-emp]"),function(r){r.onclick=function(){empSheet(r.getAttribute("data-emp"));};});
+  var b=$("#empAdd");if(b)b.onclick=function(){empSheet(null);};
+}
+function renderAdv(){
+  var el=$("#advCard");if(!el)return;
+  var h='<h2>السلف</h2>';
+  var emps=empAll();
+  if(!emps.length)h+='<div class="empty">ضيف موظفين الأول.</div>';
+  emps.forEach(function(e){
+    var b=advBalance(e.id),m=advMonth(payYM(),e.id);
+    h+='<div class="row"><div><div class="t">'+esc(e.name)+'</div><div class="s">الشهر: '+money(m)+' · لسه هتتخصم: '+money(b.pending)+' · الإجمالي: '+money(b.total)+'</div></div></div>';
+  });
+  h+='<button class="btn ghost sm" id="advAdd">＋ سلفة جديدة</button>';
+  el.innerHTML=h;
+  var b=$("#advAdd");if(b)b.onclick=advSheet;
+}
+function renderPay(){
+  renderPayStrip();renderPayMonth();renderAtt();renderEmps();renderAdv();
+}
+
+function empSheet(id){
+  var e=id?empById(id):{name:"",job:"",unit:UNITS[0],salary:"",start:todayISO(),archived:false};
+  var cur={unit:e.unit||UNITS[0]};
+  sheet('<h3>'+(id?"تعديل موظف":"موظف جديد")+'<button data-close="1">×</button></h3>'+
+    '<label>الاسم</label><input id="empName" value="'+esc(e.name||"")+'">'+
+    '<label>الوظيفة</label><input id="empJob" value="'+esc(e.job||"")+'" placeholder="مثال: عامل طباعة">'+
+    '<label>المصنع</label><div class="chips" id="empUnits">'+UNITS.map(function(u){return '<button class="chip '+(cur.unit===u?"on":"")+'" data-u="'+esc(u)+'">'+esc(u)+'</button>';}).join("")+'</div>'+
+    '<label>المرتب الشهري</label><div class="amt"><input id="empSal" type="number" inputmode="decimal" value="'+(e.salary||"")+'"><div class="cur">ج.م</div></div>'+
+    '<label>تاريخ البداية</label><input type="date" id="empStart" value="'+esc(e.start||todayISO())+'">'+
+    '<button class="btn" id="empSave">احفظ</button>'+
+    (id?'<button class="btn ghost" id="empArch">'+(e.archived?"رجّعه للشغل":"أرشفه")+'</button>':''));
+  Array.prototype.forEach.call($("#panel").querySelectorAll("#empUnits [data-u]"),function(b){
+    b.onclick=function(){cur.unit=b.getAttribute("data-u");
+      Array.prototype.forEach.call($("#panel").querySelectorAll("#empUnits [data-u]"),function(x){x.classList.toggle("on",x.getAttribute("data-u")===cur.unit);});};
+  });
+  $("#empSave").onclick=function(){
+    var name=$("#empName").value.trim();
+    if(!name){alert("اكتب الاسم");return;}
+    var rec=id?empById(id):null;
+    if(!rec){rec={id:uid(),archived:false};S.employees.push(rec);}
+    rec.name=name;rec.job=$("#empJob").value.trim();rec.unit=cur.unit;
+    rec.salary=num($("#empSal").value);rec.start=$("#empStart").value||todayISO();
+    save();closeSheet();renderPay();toast("اتحفظ ✓");
+  };
+  if(id){$("#empArch").onclick=function(){e.archived=!e.archived;save();closeSheet();renderPay();};}
+}
+function advSheet(){
+  var emps=empAll();
+  if(!emps.length){alert("ضيف موظفين الأول");return;}
+  sheet('<h3>سلفة جديدة<button data-close="1">×</button></h3>'+
+    '<label>الموظف</label><select id="advEmp">'+emps.map(function(e){return '<option value="'+e.id+'">'+esc(e.name)+'</option>';}).join("")+'</select>'+
+    '<label>المبلغ</label><div class="amt"><input id="advAmt" type="number" inputmode="decimal" placeholder="0"><div class="cur">ج.م</div></div>'+
+    '<label>التاريخ</label><input type="date" id="advDate" value="'+todayISO()+'">'+
+    '<label>ملاحظة</label><input id="advNote" placeholder="اختياري">'+
+    '<button class="btn" id="advSave">احفظ</button>');
+  $("#advSave").onclick=function(){
+    var amt=num($("#advAmt").value);
+    if(!(amt>0)){alert("اكتب المبلغ");return;}
+    if(!S.advances)S.advances=[];
+    S.advances.push({id:uid(),empId:$("#advEmp").value,date:$("#advDate").value||todayISO(),amount:amt,note:$("#advNote").value.trim()});
+    save();closeSheet();renderPay();toast("اتسجلت السلفة ✓");
+  };
+}
+function approveSheet(){
+  var ym=payYM(),rows=payRows(ym).filter(function(r){return r.net>0.004;});
+  var tot=0;rows.forEach(function(r){tot+=r.net;});
+  var man=manualSalary(ym);
+  var h='<h3>اعتماد مرتبات '+(AR_MONTHS[Number(ym.slice(5,7))-1]||ym)+'<button data-close="1">×</button></h3>';
+  h+='<div class="line"><span class="lbl">عدد الموظفين</span><span class="val">'+qn(rows.length)+'</span></div>'+
+     '<div class="line"><span class="lbl">إجمالي الصافي</span><span class="val">'+money(tot)+' ج.م</span></div>';
+  var units={};rows.forEach(function(r){var u=r.e.unit||"غير محدد";units[u]=(units[u]||0)+r.net;});
+  Object.keys(units).forEach(function(u){h+='<div class="line"><span class="lbl">'+esc(u)+'</span><span class="val">'+money(units[u])+'</span></div>';});
+  if(man.count){
+    h+='<div class="hint" style="color:var(--red)">فيه '+qn(man.count)+' حركة رواتب مسجلها بإيدك الشهر ده بإجمالي '+money(man.total)+' ج.م. لو دي مرتبات نفس الشهر، امسحها الأول من المصروفات وإلا هتتحسب مرتين.</div>';
+  } else {
+    h+='<div class="hint">مفيش حركات رواتب بإيدك الشهر ده — مفيش تكرار.</div>';
+  }
+  h+='<div class="hint">هيتسجل صف مصروف لكل موظف تحت «الرواتب» بمصنعه، ومش هيتلمس أي مصروف تاني.</div>';
+  h+='<button class="btn" id="apGo">اعتمد '+qn(rows.length)+' صف</button>';
+  sheet(h);
+  $("#apGo").onclick=function(){approvePay(ym);};
+}
+function approvePay(ym){
+  var rows=payRows(ym),keep=[],added=0,total=0;
+  moves().forEach(function(m){if(String(m.id||"").indexOf("pr-"+ym+"-")!==0)keep.push(m);});
+  var lastDay=monthDays(ym);
+  var date=(ym===todayISO().slice(0,7))?todayISO():(ym+"-"+("0"+lastDay).slice(-2));
+  rows.forEach(function(r){
+    if(!(r.net>0.004))return;
+    keep.push({id:"pr-"+ym+"-"+r.e.id,kind:"exp",date:date,unit:r.e.unit||"",cat:"الرواتب",
+      amount:Math.round(r.net*100)/100,note:"مرتب "+r.e.name,auto:"payroll"});
+    added++;total+=r.net;
+  });
+  S.moves=keep;
+  if(!S.payrollApproved)S.payrollApproved={};
+  S.payrollApproved[ym]=new Date().toISOString();
+  save();closeSheet();renderAll();
+  toast("اتعتمدت ✓ "+added+" مرتب · "+money(total));
+}
+
 /* ---------- lock / boot ---------- */
 var pinBuf="",pinFirst="",lockMode="setup";
 function renderDots(){
@@ -686,7 +977,7 @@ function boot(){
   else{lockMode="setup";$("#lockMsg").textContent="اعمل PIN ٦ أرقام يحمي بياناتك";}
 }
 boot();
-window.__M={get S(){return S;},totals:totals,monthRows:monthRows,checkMeta:checkMeta,exportRows:exportRows,buildXlsx:buildXlsx,renderAll:renderAll,unlock:unlock,createVault:createVault,enterApp:enterApp,doImport:doImport,lock:lock};
+window.__M={get S(){return S;},totals:totals,monthRows:monthRows,checkMeta:checkMeta,exportRows:exportRows,buildXlsx:buildXlsx,renderAll:renderAll,unlock:unlock,createVault:createVault,enterApp:enterApp,doImport:doImport,lock:lock,payRows:payRows,payTotals:payTotals,approvePay:approvePay,setTab:setTab,payYM:payYM};
 })();
 </script>
 </body>
