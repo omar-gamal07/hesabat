@@ -448,7 +448,9 @@ function tableHtml(rows,exp){
         cell='<div class="'+(same?"fy":"fn")+'">'+(same?"✓":"✗")+'</div>';
       }
     }
-    h+='<div class="fr"><div>'+(AR_MONTHS[Number(String(r.k).slice(5,7))-1]||r.k)+' '+String(r.k).slice(2,4)+'</div><div>'+qn(r.fund)+'</div><div>'+qn(r.exp)+'</div><div class="'+(r.close<0?"fn":"")+'">'+qn(r.close)+'</div>'+cell+'</div>';
+    var ly=String(r.k).slice(0,4),lm=Number(String(r.k).slice(5,7));
+    var lab=(AR_MONTHS[lm-1]||r.k)+(ly==="2026"?"":" "+ly.slice(2));
+    h+='<div class="fr"><div>'+lab+'</div><div>'+qn(r.fund)+'</div><div>'+qn(r.exp)+'</div><div class="'+(r.close<0?"fn":"")+'">'+qn(r.close)+'</div>'+cell+'</div>';
   });
   return h+'</div>';
 }
