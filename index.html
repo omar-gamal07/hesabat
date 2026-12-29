@@ -178,18 +178,6 @@ nav#tabs button.on::before{transition:width var(--m2) var(--me)}
   .btn,.iconbtn,.qa button,nav#tabs button,#fab,.menuItem,.txc,.pad button,.banner button{transition:none!important}
   .btn:active,.iconbtn:active,.qa button:active,.menuItem:active,.txc:active,.banner button:active,#fab:active{transform:none}
 }
-
-.fxt{border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:11.5px;margin-top:6px}
-.fxt .fh,.fxt .fr{display:grid;grid-template-columns:.9fr 1fr 1fr 1.15fr .45fr;align-items:center}
-.fxt .fh{background:#F1EFE9}
-.fxt .fh>div,.fxt .fr>div{padding:6px 2px;text-align:center;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);font-weight:800;font-size:10.5px}
-.fxt .fr>div{font-weight:400;font-size:11.5px;direction:ltr}
-.fxt .fr>div:first-child{direction:rtl}
-.fxt .fh>div:first-child,.fxt .fr>div:first-child{text-align:right;padding-right:6px;font-weight:800}
-.fxt .fr:last-child>div{border-bottom:0}
-.fxt .fy{color:var(--green);font-weight:800}
-.fxt .fn{color:var(--red);font-weight:800}
-.chip.on{border-color:var(--navy,#1F2A44);box-shadow:0 0 0 2px rgba(31,42,68,.18)}
 </style>
 </head>
 <body>
@@ -1226,12 +1214,6 @@ function buildAllCsv(){
     S.ads.map(function(a){return [a.date,a.channel||"",num2(a.amount),a.note||""];}));
   sec("المصاريف",["التاريخ","النوع","المبلغ","ملاحظات"],
     S.expenses.map(function(e){return [e.date,e.type||"",num2(e.amount),e.note||""];}));
-  sec("مصروفات المصانع 2026",["التاريخ","المصنع","الحساب","المبلغ","البيان"],
-    fxExpenses().slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(x){
-      return [x.date,x.unit||"",x.cat||"",num2(x.amount),x.note||""];}));
-  sec("عهدة المصانع 2026",["التاريخ","المصنع","الحساب","المبلغ","البيان"],
-    fxFunding().slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(x){
-      return [x.date,x.unit||"",x.cat||"",num2(x.amount),x.note||""];}));
   return rows.map(function(r){return r.map(csvCell).join(",");}).join("\r\n");
 }
 async function exportAll(){
@@ -1499,173 +1481,6 @@ function viewExpenses(){
       '<button class="iconbtn" data-act="del" data-kind="expense" data-id="'+e.id+'">حذف</button></div></div>';
   },"newExpense","مصروف");
 }
-/* ---------- مصانع 2026: مصروفات العدسات والمحلول ---------- */
-var FX_FILE="factory-2026.json";
-var fxUnit="", fxMonth=0, FXPENDING=null;
-function fxExpenses(){return S.factoryExpenses||[];}
-function fxFunding(){return S.factoryFunding||[];}
-function fxMeta(){return S.factory2026||null;}
-function fxTotals(){
-  var f=0,e=0;
-  fxFunding().forEach(function(x){f+=num(x.amount);});
-  fxExpenses().forEach(function(x){e+=num(x.amount);});
-  var open=fxMeta()?num(fxMeta().opening):0;
-  return {fund:f,exp:e,open:open,close:open+f-e,rows:fxFunding().length+fxExpenses().length};
-}
-function fxMonths(){
-  var out=[],i,bal=fxMeta()?num(fxMeta().opening):0;
-  for(i=1;i<=12;i++)out.push({m:i,open:bal,fund:0,exp:0,close:bal});
-  fxFunding().forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].fund+=num(x.amount);});
-  fxExpenses().forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].exp+=num(x.amount);});
-  out.forEach(function(r){r.open=bal;r.close=bal+r.fund-r.exp;bal=r.close;});
-  return out;
-}
-function fxCheck(){
-  var meta=fxMeta();
-  if(!meta||!Array.isArray(meta.months)||!meta.months.length)return null;
-  var rows=fxMonths(), bad=[];
-  meta.months.forEach(function(x){
-    var r=rows[x.m-1];
-    if(!r){bad.push(x.m);return;}
-    if(Math.abs(r.fund-num(x.fund))>0.5||Math.abs(r.exp-num(x.exp))>0.5||Math.abs(r.open-num(x.open))>0.5||Math.abs(r.close-num(x.close))>0.5)bad.push(x.m);
-  });
-  return {ok:meta.months.length-bad.length,total:meta.months.length,bad:bad};
-}
-function fxMonthTable(rows,exp){
-  var h='<div class="fxt"><div class="fh"><div>الشهر</div><div>العهدة</div><div>المصروفات</div><div>رصيد العهدة</div><div>الملف</div></div>';
-  rows.forEach(function(r){
-    var cell='<div></div>';
-    if(exp){
-      var x=exp[r.m-1];
-      var same=x&&Math.abs(r.fund-num(x.fund))<0.5&&Math.abs(r.exp-num(x.exp))<0.5&&Math.abs(r.open-num(x.open))<0.5&&Math.abs(r.close-num(x.close))<0.5;
-      cell='<div class="'+(same?"fy":"fn")+'">'+(same?"✓":"✗")+'</div>';
-    }
-    h+='<div class="fr"><div>'+AR_MONTHS[r.m-1]+'</div><div>'+qn(r.fund)+'</div><div>'+qn(r.exp)+'</div><div class="'+(r.close<0?"fn":"")+'">'+qn(r.close)+'</div>'+cell+'</div>';
-  });
-  return h+'</div>';
-}
-function fxAllRows(){
-  var list=[];
-  fxExpenses().forEach(function(x){list.push({kind:"exp",date:x.date||"",unit:x.unit||"",cat:x.cat||"",amount:num(x.amount),note:x.note||""});});
-  fxFunding().forEach(function(x){list.push({kind:"fund",date:x.date||"",unit:x.unit||"",cat:x.cat||"",amount:num(x.amount),note:x.note||""});});
-  return list.sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||(a.kind==="fund"?1:-1);});
-}
-function viewFactories(){
-  var meta=fxMeta(), t=fxTotals();
-  if(!meta){
-    return '<div class="card"><h2>مصروفات المصانع 2026</h2>'+
-      '<div class="hint">لسه ما اتعملش استيراد. الملف فيه مصروفات مصنعين — العدسات والمحلول — من يناير لدسمبر 2026، ومعاهم حركات العهدة الشهرية.</div>'+
-      '<div class="hint">الاستيراد بيضيف الحركات في صفحة لوحدها، ومش بيلمس فواتير الجملة ولا مصاريفها ولا الربح.</div>'+
-      '<div class="actions"><button class="btn" data-act="fxImport">استورد ملف 2026</button></div></div>';
-  }
-  var chk=fxCheck();
-  var h='<div class="card"><h2>مصروفات المصانع 2026</h2>'+
-    '<div class="s">المصدر: '+esc(meta.src||"")+' · اتستوردت '+dmy(String(meta.at||"").slice(0,10))+'</div>'+
-    (chk?('<div class="s">المطابقة مع ملخص الملف: <b>'+chk.ok+' من '+chk.total+'</b> '+(chk.ok===chk.total?'✓':'✗ ('+chk.bad.map(function(m){return AR_MONTHS[m-1];}).join("، ")+')')+'</div>'):'')+
-    '</div>';
-  h+=strip([{k:"العهدة الواردة",v:'<span dir="ltr">'+money(t.fund)+'</span>'},{k:"المصروفات",v:'<span dir="ltr">'+money(t.exp)+'</span>',cls:"r"},{k:"رصيد العهدة",v:'<span dir="ltr">'+money(t.close)+'</span>',cls:t.close<0?"r":"g"},{k:"عدد الحركات",v:qn(t.rows)}]);
-  h+='<div class="card"><h2>الشهر بشهر</h2>'+fxMonthTable(fxMonths(),meta.months)+
-    '<div class="hint">رصيد افتتاحى يناير = <span dir="ltr">'+money(t.open)+'</span> (مرحّل من 2025)، وكل شهر بيفتح برصيد إغلاق اللي قبله. رصيد العهدة آخر ديسمبر = <span dir="ltr">'+money(t.close)+'</span>.</div></div>';
-  var units={},cats={};
-  fxExpenses().forEach(function(x){var u=x.unit||"غير محدد";units[u]=(units[u]||0)+num(x.amount);var c=x.cat||"غير مصنّف";cats[c]=(cats[c]||0)+num(x.amount);});
-  var fu={};fxFunding().forEach(function(x){var u=x.unit||"غير محدد";fu[u]=(fu[u]||0)+num(x.amount);});
-  var uh='<div class="card"><h2>المصانع</h2>';
-  Object.keys(units).forEach(function(u){
-    uh+='<div class="row"><div><div class="t">'+esc(u)+'</div><div class="s">العهدة الواردة <span dir="ltr">'+money(fu[u]||0)+'</span> · الصافي <span dir="ltr">'+money((fu[u]||0)-units[u])+'</span></div></div><div class="a"><div class="num">'+money(units[u])+'</div></div></div>';
-  });
-  h+=uh+'</div>';
-  var ch='<div class="card"><h2>الحسابات</h2>';
-  Object.keys(cats).sort(function(a,b){return cats[b]-cats[a];}).forEach(function(c){
-    ch+='<div class="row"><div><div class="t">'+esc(c)+'</div></div><div class="a"><div class="num">'+money(cats[c])+'</div></div></div>';
-  });
-  h+=ch+'</div>';
-  /* filters + movements */
-  var unitKeys=[""];Object.keys(units).forEach(function(u){unitKeys.push(u);});
-  h+='<div class="card"><h2>الحركات</h2><div class="strip">'+
-    unitKeys.map(function(u){return '<button class="chip '+((fxUnit===u)?"on":"")+'" data-act="fxUnit" data-v="'+esc(u)+'"><div class="k">'+(u?esc(u):"الكل")+'</div></button>';}).join("")+
-    '</div><div class="strip">'+
-    ['<button class="chip '+((!fxMonth)?"on":"")+'" data-act="fxMonth" data-v="0"><div class="k">كل الشهور</div></button>']
-      .concat(AR_MONTHS.map(function(n,i){return '<button class="chip '+((fxMonth===i+1)?"on":"")+'" data-act="fxMonth" data-v="'+(i+1)+'"><div class="k">'+n+'</div></button>';})).join("")+
-    '</div>';
-  var list=fxAllRows().filter(function(r){
-    if(fxUnit&&(r.unit||"غير محدد")!==fxUnit)return false;
-    if(fxMonth&&Number(String(r.date).slice(5,7))!==fxMonth)return false;
-    return true;
-  });
-  var sumE=0,sumF=0;list.forEach(function(r){if(r.kind==="exp")sumE+=r.amount;else sumF+=r.amount;});
-  h+='<div class="s" style="margin:8px 0">'+qn(list.length)+' حركة · مصروفات '+money(sumE)+' · عهدة '+money(sumF)+'</div>';
-  list.slice(0,80).forEach(function(r){
-    h+='<div class="row"><div><div class="t">'+esc(r.note||r.cat||(r.kind==="fund"?"عهدة":"مصروف"))+'</div>'+
-      '<div class="s">'+dmy(r.date)+' · '+esc(r.unit||"غير محدد")+(r.cat?" · "+esc(r.cat):"")+' · '+(r.kind==="fund"?"عهدة":"مصروف")+'</div></div>'+
-      '<div class="a"><div class="num" dir="ltr" style="color:'+(r.kind==="fund"?"var(--green)":"var(--red)")+'">'+(r.kind==="fund"?"+":"-")+money(r.amount)+'</div></div></div>';
-  });
-  if(list.length>80)h+='<div class="hint">بعرض أول 80 حركة بس — ضيّق بالفلاتر فوق.</div>';
-  h+='</div>';
-  h+='<div class="card"><h2>الاستيراد</h2>'+
-    '<div class="hint">الملف الأصلي: '+esc(meta.src||"")+' · '+qn(meta.exp||0)+' مصروف و'+qn(meta.fund||0)+' حركة عهدة'+(meta.skipped?(' · '+qn(meta.skipped)+' سطر من غير مبلغ اتخطى'):'')+'.</div>'+
-    '<div class="actions"><button class="btn ghost" data-act="fxReimport">أعد الاستيراد من الملف</button><button class="btn ghost" data-act="fxRemove">امسح الاستيراد</button></div>'+
-    '<div class="hint">إعادة الاستيراد بتمسح الحركات المستوردة وتضيفها من جديد — مش بتتكرر.</div></div>';
-  return h;
-}
-function fxPreviewHtml(p){
-  var fe=0,ff=0;
-  (p.expenses||[]).forEach(function(x){fe+=num(x.amount);});
-  (p.funding||[]).forEach(function(x){ff+=num(x.amount);});
-  var open=num(p.opening);
-  var h=strip([{k:"العهدة",v:money(ff)},{k:"المصروفات",v:money(fe),cls:"r"},{k:"رصيد العهدة",v:money(open+ff-fe),cls:(open+ff-fe)<0?"r":"g"},{k:"الحركات",v:qn((p.expenses||[]).length+(p.funding||[]).length)}]);
-  h+='<div class="line"><span class="lbl">مصروفات</span><span class="val">'+qn((p.expenses||[]).length)+' سطر</span></div>'+
-     '<div class="line"><span class="lbl">عهدة (مش مصروف)</span><span class="val">'+qn((p.funding||[]).length)+' سطر</span></div>'+
-     '<div class="line"><span class="lbl">سطور من غير مبلغ (هتتخطى)</span><span class="val">'+qn((p.skipped||[]).length)+'</span></div>';
-  h+=fxMonthTable(fxPreviewMonths(p),p.months);
-  h+='<div class="hint">العمود الأخير بيقارن بالأرقام اللي في ملخص الملف نفسه. لو كله ✓ يبقى الاستيراد مطابق تمامًا.</div>';
-  h+='<div class="hint">الاستيراد بيضيف الحركات دي في صفحة «مصانع 2026» لوحدها — مش بيلمس فواتير الجملة ولا مصروفاتها ولا الربح، ومش بيستبدل أي بيانات عندك.</div>';
-  return h;
-}
-function fxPreviewMonths(p){
-  var out=[],i,bal=num(p.opening);
-  for(i=1;i<=12;i++)out.push({m:i,open:bal,fund:0,exp:0,close:bal});
-  (p.funding||[]).forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].fund+=num(x.amount);});
-  (p.expenses||[]).forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].exp+=num(x.amount);});
-  out.forEach(function(r){r.open=bal;r.close=bal+r.fund-r.exp;bal=r.close;});
-  return out;
-}
-function fxImportSheet(){
-  openSheet('<h3>استيراد مصروفات المصانع 2026<button data-close="1">×</button></h3><div id="fxPrev"><div class="hint">بجيب الملف…</div></div>');
-  fetch(FX_FILE+"?t="+Date.now(),{cache:"no-store"}).then(function(r){
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    return r.json();
-  }).then(function(p){
-    FXPENDING=p;
-    var box=$("#fxPrev"); if(!box)return;
-    box.innerHTML=fxPreviewHtml(p)+'<div class="actions"><button class="btn" data-act="fxApply">استورد '+qn((p.expenses||[]).length+(p.funding||[]).length)+' حركة</button></div>';
-  }).catch(function(e){
-    var box=$("#fxPrev"); if(!box)return;
-    box.innerHTML='<div class="hint" style="color:var(--red)">مش قادر أجيب ملف الاستيراد ('+esc(e&&e.message||e)+'). اتأكد إنك على النت وجرّب تاني.</div>';
-  });
-}
-function fxDoImport(p){
-  var ex=[],fu=[],i;
-  (p.expenses||[]).forEach(function(x,i){ex.push({id:"fx26e-"+("00000"+i).slice(-5),date:x.date,unit:x.unit||"",cat:x.cat||"",amount:num(x.amount),note:x.note||""});});
-  (p.funding||[]).forEach(function(x,i){fu.push({id:"fx26f-"+("00000"+i).slice(-5),date:x.date,unit:x.unit||"",cat:x.cat||"",amount:num(x.amount),note:x.note||""});});
-  S.factoryExpenses=(S.factoryExpenses||[]).filter(function(x){return String(x.id||"").indexOf("fx26e-")!==0;}).concat(ex);
-  S.factoryFunding=(S.factoryFunding||[]).filter(function(x){return String(x.id||"").indexOf("fx26f-")!==0;}).concat(fu);
-  S.factory2026={key:p.key||"factory-2026-v1",at:new Date().toISOString(),src:p.source||"",opening:num(p.opening),
-    months:p.months||[],exp:ex.length,fund:fu.length,skipped:(p.skipped||[]).length};
-  logSnap();
-  logPush({k:"all",a:"add",t:"استيراد مصروفات المصانع 2026",s:ex.length+" مصروف و"+fu.length+" حركة عهدة · إجمالي المصروفات "+money(fxTotals().exp),ch:[]});
-  save(); closeSheet(); VIEW="factories"; render();
-  alert("اتستوردت ✓\n"+ex.length+" مصروف · "+fu.length+" عهدة\nإجمالي المصروفات "+money(fxTotals().exp)+" ج.م\nرصيد العهدة آخر ديسمبر "+money(fxTotals().close));
-}
-function fxRemove(){
-  if(!confirm("هتمسح كل حركات المصانع المستوردة. تكمل؟"))return;
-  S.factoryExpenses=(S.factoryExpenses||[]).filter(function(x){return String(x.id||"").indexOf("fx26e-")!==0;});
-  S.factoryFunding=(S.factoryFunding||[]).filter(function(x){return String(x.id||"").indexOf("fx26f-")!==0;});
-  delete S.factory2026;
-  logSnap();
-  logPush({k:"all",a:"del",t:"مسحت استيراد مصروفات المصانع 2026",s:"",ch:[]});
-  save(); render();
-}
-
 /* ---------- سجل التعديلات ---------- */
 var logFilter="all", logQ="", logShown=80;
 var LOGFILTERS=[["all","الكل"],["orders","فواتير"],["purchases","مشتريات"],["pay","دفعات"],["exp","مصاريف"],["items","أصناف وعملاء"],["stock","مخزون"]];
@@ -1826,7 +1641,7 @@ function viewBackup(){
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],money:["الفلوس فين","حساب كل وسيلة دفع + تصدير كامل"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],log:["سجل التعديلات","إيه اللي اتغيّر وامتى — بالقيمة قبل وبعد"],factories:["مصانع 2026","مصروفات العدسات والمحلول — من يناير لدسمبر"],backup:["نسخة احتياطية","حفظ واسترجاع"],owner:["فلوسي","اللي حطيته من جيبك واللي سحبته — مش مبيعات ولا مصاريف"]};
+  sales:["المبيعات","كل أوردر اتباع"],debts:["أعمار الديون","مين متأخر وقد إيه — أقدم أولًا"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],money:["الفلوس فين","حساب كل وسيلة دفع + تصدير كامل"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],log:["سجل التعديلات","إيه اللي اتغيّر وامتى — بالقيمة قبل وبعد"],backup:["نسخة احتياطية","حفظ واسترجاع"],owner:["فلوسي","اللي حطيته من جيبك واللي سحبته — مش مبيعات ولا مصاريف"]};
 /* ---------- motion ---------- */
 var MOTION_REDUCED=false;
 try{MOTION_REDUCED=!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){}
@@ -1896,7 +1711,6 @@ function render(){
   else if(VIEW==="adjustments")v.innerHTML=viewAdjustments();
   else if(VIEW==="ads")v.innerHTML=viewAds();
   else if(VIEW==="expenses")v.innerHTML=viewExpenses();
-  else if(VIEW==="factories")v.innerHTML=viewFactories();
   else if(VIEW==="log"){v.innerHTML=viewLog();logApply();}
   else if(VIEW==="owner")v.innerHTML=viewOwner();
   else v.innerHTML=viewBackup();
@@ -3062,8 +2876,6 @@ function normState(o){
   if(!Array.isArray(o.log))o.log=[];
   if(!Array.isArray(o.ownerMoney))o.ownerMoney=[];
   if(!Array.isArray(o.transfers))o.transfers=[];
-  if(!Array.isArray(o.factoryExpenses))o.factoryExpenses=[];
-  if(!Array.isArray(o.factoryFunding))o.factoryFunding=[];
   o.ownerMoney.forEach(function(x){if(x.kind!=="out")x.kind="in";x.amount=num(x.amount);if(!x.method)x.method="كاش";});
   o.purchases.forEach(function(p){if(p.pay!=="آجل"&&p.pay!=="كاش")p.pay="كاش";if(p.due==null)p.due="";if(p.supplierId==null)p.supplierId="";});
   o.orders.forEach(function(x){if(x.pay!=="آجل"&&x.pay!=="كاش")x.pay="آجل";if(x.due==null)x.due="";});
@@ -3581,7 +3393,6 @@ function openMenu(){
     '<button class="menuItem" data-goto="adjustments"><span>تعديلات المخزون</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="ads"><span>الإعلانات</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="expenses"><span>المصاريف (شحن وغيره)</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="factories"><span>مصروفات المصانع 2026</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="backup"><span>نسخة احتياطية</span><span>›</span></button>'+
     '<button class="menuItem" data-act="sync"><span>المزامنة بين الجهازين</span><span>'+syncStatusShort()+'</span></button>'+
     '<button class="menuItem" data-act="faceSettings"><span>Face ID '+(ENC&&ENC.face?"(مفعّل)":"")+'</span><span>›</span></button>'+
@@ -3714,11 +3525,6 @@ document.addEventListener("click",function(e){
   else if(act==="lockSettings")lockSettings();
   else if(act==="importBtn"){var f=$("#impFile");if(f)f.click();}
   else if(act==="importCsv")importSheet();
-  else if(act==="fxImport"||act==="fxReimport")fxImportSheet();
-  else if(act==="fxApply"){if(FXPENDING)fxDoImport(FXPENDING);}
-  else if(act==="fxRemove")fxRemove();
-  else if(act==="fxUnit"){fxUnit=a.getAttribute("data-v")||"";render();}
-  else if(act==="fxMonth"){fxMonth=Number(a.getAttribute("data-v"))||0;render();}
   else if(act==="newTransfer")transferForm();
   else if(act==="newOwnerIn")newOwnerForm("in");
   else if(act==="newOwnerOut")newOwnerForm("out");
