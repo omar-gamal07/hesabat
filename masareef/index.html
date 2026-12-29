@@ -577,7 +577,7 @@ function previewMonths(p){
   for(i=1;i<=12;i++)out.push({k:"2026-"+("0"+i).slice(-2),open:bal,fund:0,exp:0,close:bal});
   (p.funding||[]).forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].fund+=num(x.amount);});
   (p.expenses||[]).forEach(function(x){var k=Number(String(x.date||"").slice(5,7));if(k>=1&&k<=12)out[k-1].exp+=num(x.amount);});
-  out.forEach(function(r){r.close=r.open+r.fund-r.exp;bal=r.close;});
+  out.forEach(function(r){r.open=bal;r.close=bal+r.fund-r.exp;bal=r.close;});
   return out;
 }
 function previewHtml(p){
