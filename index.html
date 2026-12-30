@@ -853,7 +853,7 @@ function txSupPaySheet(id){
     '<button class="btn small ghost" data-act="txDel" data-t="sup" data-id="'+q.id+'">حذف</button></div>');
 }
 var txFilter="all", txQ="";
-var debtFilter=null;
+var debtFT="all", debtFS="all";
 var BUCKET_NAMES={b3:"متأخر أكتر من ٦٠ يوم",b2:"متأخر ٣١–٦٠ يوم",b1:"متأخر ١–٣٠ يوم",future:"لم يستحق بعد",nodue:"بدون تاريخ استحقاق"};
 var AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 function txMonth(iso){var p=String(iso||"").split("-");if(p.length<2)return "من غير تاريخ";return (AR_MONTHS[Number(p[1])-1]||"")+" "+p[0];}
@@ -1290,55 +1290,33 @@ function viewAlerts(){
     (a.stale.length?a.stale.map(function(r){return alertRow(r,"stale");}).join(""):'<div class="empty">كل حاجة بتتباع ✓</div>')+'</div>';
 }
 
-/* ---------- أعمار الديون ---------- */
-function waMsg(phone,text){
-  var ph=waPhone(phone);
-  if(!ph)return "";
-  return "https://wa.me/"+ph+"?text="+encodeURIComponent(text);
-}
-/* ---------- أعمار الديون: كل اللي لسه عليه/ليه، مقسّم بالأعمار ---------- */
+/* ---------- أعمار الديون: قايمة واحدة لكل طرف، بالأسماء والمبالغ وميعاد الاستحقاق ---------- */
 function ageBuckets(rows,label){
   var b={b1:0,b2:0,b3:0,future:0,nodue:0};
+  var bo={b1:"",b2:"",b3:"",future:"",nodue:""};
   var oldest="",maxLate=0,refs=[];
   rows.forEach(function(r){
     if(r.left<=0.004)return;
     if(!r.due){b.nodue+=r.left;return;}
     var late=daysSince(r.due);
-    if(late<=0)b.future+=r.left;
-    else if(late<=30)b.b1+=r.left;
-    else if(late<=60)b.b2+=r.left;
-    else b.b3+=r.left;
+    var k=late<=0?"future":(late<=30?"b1":(late<=60?"b2":"b3"));
+    b[k]+=r.left;
+    if(!bo[k]||r.due<bo[k])bo[k]=r.due;
     if(!oldest||r.due<oldest)oldest=r.due;
     if(late>maxLate)maxLate=late;
     if(late>0)refs.push(label==="t"?"#"+r.o.no:dmy(r.p.date));
   });
   var total=b.future+b.b1+b.b2+b.b3+b.nodue;
-  return {b:b,total:total,overdue:b.b1+b.b2+b.b3,oldest:oldest,maxLate:maxLate,refs:refs};
+  return {b:b,bo:bo,total:total,overdue:b.b1+b.b2+b.b3,oldest:oldest,maxLate:maxLate,refs:refs};
 }
 function bucketList(b){
   var out=[];
-  if(b.b3>0.004)out.push({k:BUCKET_NAMES.b3,v:b.b3,cls:"neg",bk:"b3"});
-  if(b.b2>0.004)out.push({k:BUCKET_NAMES.b2,v:b.b2,cls:"neg",bk:"b2"});
-  if(b.b1>0.004)out.push({k:BUCKET_NAMES.b1,v:b.b1,cls:"neg",bk:"b1"});
-  if(b.future>0.004)out.push({k:BUCKET_NAMES.future,v:b.future,cls:"",bk:"future"});
-  if(b.nodue>0.004)out.push({k:BUCKET_NAMES.nodue,v:b.nodue,cls:"muted",bk:"nodue"});
+  if(b.b3>0.004)out.push({k:BUCKET_NAMES.b3,v:b.b3,bk:"b3"});
+  if(b.b2>0.004)out.push({k:BUCKET_NAMES.b2,v:b.b2,bk:"b2"});
+  if(b.b1>0.004)out.push({k:BUCKET_NAMES.b1,v:b.b1,bk:"b1"});
+  if(b.future>0.004)out.push({k:"لم يستحق بعد",v:b.future,bk:"future"});
+  if(b.nodue>0.004)out.push({k:"من غير ميعاد",v:b.nodue,bk:"nodue"});
   return out;
-}
-function bucketLines(list,kind){
-  return list.map(function(r){
-    var col=r.cls==="neg"?"var(--red)":(r.cls==="muted"?"var(--muted)":"var(--navy)");
-    return '<button class="line" data-act="debtBucket" data-k="'+kind+'" data-b="'+r.bk+'" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;font-family:inherit;cursor:pointer;text-align:right">'+
-      '<span class="lbl">'+r.k+'</span><span class="val" style="color:'+col+'">'+money(r.v)+' ›</span></button>';
-  }).join("");
-}
-function bucketSumLine(b){
-  var parts=[];
-  if(b.b3>0.004)parts.push("+٦٠: "+money(b.b3));
-  if(b.b2>0.004)parts.push("٣١–٦٠: "+money(b.b2));
-  if(b.b1>0.004)parts.push("١–٣٠: "+money(b.b1));
-  if(b.future>0.004)parts.push("لم يستحق: "+money(b.future));
-  if(b.nodue>0.004)parts.push("بدون استحقاق: "+money(b.nodue));
-  return parts.join(" · ");
 }
 function viewDebts(){
   var t=totals();
@@ -1349,96 +1327,46 @@ function viewDebts(){
     if(a.total>0.004){a.who=sp.name;a.id=sp.id;a.phone=sp.phone;sups.push(a);}});
   var oa=ageBuckets(orphanLedger().rows,"s");
   if(oa.total>0.004){oa.who="بدون مورد";oa.id="";oa.phone="";sups.push(oa);}
-  /* الأكبر الأول — زي ما هو عايز */
   trs.sort(function(a,b){return b.total-a.total;});
   sups.sort(function(a,b){return b.total-a.total;});
   var totT=0,totS=0,lateT=0,lateS=0;
-  var bt={b1:0,b2:0,b3:0,future:0,nodue:0},bs={b1:0,b2:0,b3:0,future:0,nodue:0};
-  trs.forEach(function(x){totT+=x.total;lateT+=x.overdue;["b1","b2","b3","future","nodue"].forEach(function(k){bt[k]+=x.b[k];});});
-  sups.forEach(function(x){totS+=x.total;lateS+=x.overdue;["b1","b2","b3","future","nodue"].forEach(function(k){bs[k]+=x.b[k];});});
+  trs.forEach(function(x){totT+=x.total;lateT+=x.overdue;});
+  sups.forEach(function(x){totS+=x.total;lateS+=x.overdue;});
+  function card(kind,title,total,late,list){
+    var f=kind==="t"?debtFT:debtFS;
+    var bt={b1:0,b2:0,b3:0,future:0,nodue:0};
+    list.forEach(function(x){["b1","b2","b3","future","nodue"].forEach(function(k){bt[k]+=x.b[k];});});
+    var chips=[{k:"الكل",v:total,bk:"all"}].concat(bucketList(bt));
+    var chipHtml='<div class="txchips">'+chips.map(function(c){
+      return '<button class="btn small txc '+(f===c.bk?"gold":"ghost")+'" data-act="debtFilter" data-k="'+kind+'" data-b="'+c.bk+'">'+c.k+' · '+money(c.v)+'</button>';
+    }).join("")+'</div>';
+    var shown=list.filter(function(x){return f==="all"?x.total>0.004:x.b[f]>0.004;});
+    var rows=shown.map(function(x){
+      var amt=f==="all"?x.total:x.b[f];
+      var due=f==="all"?x.oldest:x.bo[f];
+      var lateDays=due?daysSince(due):null;
+      var dueTxt=due?("ميعاد الاستحقاق "+dmy(due)):"من غير ميعاد استحقاق";
+      var lateTxt=(lateDays!==null&&lateDays>0)?(' · <span style="color:var(--red);font-weight:800">متأخر '+lateDays+' يوم</span>'):"";
+      var col=(lateDays!==null&&lateDays>0)?"var(--red)":"var(--navy)";
+      return '<div class="row" data-act="'+(kind==="t"?"traderStatement":"supStatement")+'" data-id="'+x.id+'" style="cursor:pointer">'+
+        '<div style="min-width:0"><div class="t">'+esc(x.who)+'</div>'+
+        '<div class="s">'+dueTxt+lateTxt+'</div></div>'+
+        '<div class="a"><div class="num" style="color:'+col+'">'+money(amt)+'</div></div></div>';
+    }).join("");
+    return '<div class="card"><h2>'+title+' <span class="sub">'+money(total)+'</span></h2>'+
+      '<div class="hint" style="margin-top:0">'+(late>0.004?("متأخر منه: "+money(late)):"مفيش حاجة متأخرة — كله في الاستحقاق أو لسه ما استحقش.")+' — دوس على أي اسم تفتح كشف حسابه.</div>'+
+      chipHtml+
+      (rows||'<div class="empty">مفيش حاجة في الفلتر ده.</div>')+'</div>';
+  }
   var chipsHtml='<div class="strip">'+
     '<div class="chip r"><div class="k">عليك للموردين</div><div class="v">'+money(totS)+'</div>'+
       '<div style="font-size:11px;color:var(--muted);margin-top:1px">'+(lateS>0.004?("متأخر "+money(lateS)):"مفيش متأخر")+'</div></div>'+
     '<div class="chip g"><div class="k">ليك عند العملاء</div><div class="v">'+money(totT)+'</div>'+
       '<div style="font-size:11px;color:var(--muted);margin-top:1px">'+(lateT>0.004?("متأخر "+money(lateT)):"مفيش متأخر")+'</div></div>'+
     '</div>';
-  function card(title,total,late,rows,buckets,kind){
-    var body=rows.length?rows.map(function(x){
-      var tag=x.overdue>0.004?('<span class="tag bad">متأخر '+x.maxLate+' يوم</span>')
-        :(x.b.future<=0.004&&x.b.nodue>0.004?'<span class="tag">بدون استحقاق</span>':'<span class="tag ok">في الاستحقاق</span>');
-      var dueTxt=x.maxLate>0?('<span style="color:var(--red);font-weight:800">متأخر '+x.maxLate+' يوم · ميعاد الاستحقاق '+dmy(x.oldest)+'</span>')
-        :(x.oldest?("ميعاد الاستحقاق "+dmy(x.oldest)):'<span style="color:var(--muted)">من غير ميعاد استحقاق</span>');
-      var sub=dueTxt+'<br>'+bucketSumLine(x.b);
-      var btns="";
-      if(kind==="t"){
-        var msg="";
-        if(x.overdue>0.004){
-          msg="مساء الخير "+x.who+"،\nعندك مستحق "+money(x.overdue)+" ج.م متأخر"+
-            (x.refs.length?" ("+x.refs.slice(0,3).join(" · ")+")":"")+" — أقدمها "+dmy(x.oldest)+" (متأخر "+x.maxLate+" يوم).\nلو تحب أبعتلك التفاصيل قولّي.\n"+STORE_NAME;
-        }
-        var link=msg?waMsg(x.phone,msg):"";
-        if(link)btns+='<a class="iconbtn" style="color:#0F7A43;border-color:#BFE3CD" href="'+link+'" target="_blank" rel="noopener">تذكير واتساب</a>';
-        btns+='<button class="iconbtn" data-act="traderStatement" data-id="'+x.id+'">كشف الحساب</button>';
-      }else{
-        if(x.id)btns+='<button class="iconbtn" data-act="newSupPay" data-sup="'+x.id+'">ادفع</button>';
-        if(x.id)btns+='<button class="iconbtn" data-act="supStatement" data-id="'+x.id+'">كشف الحساب</button>';
-      }
-      return '<div class="row"><div style="min-width:0"><div class="t">'+
-        (kind==="t"?'<button class="link" style="font-size:15px" data-act="traderStatement" data-id="'+x.id+'">'+esc(x.who)+'</button>'
-                   :(x.id?'<button class="link" style="font-size:15px" data-act="supStatement" data-id="'+x.id+'">'+esc(x.who)+'</button>':esc(x.who)))+tag+'</div>'+
-        '<div class="s">'+sub+'</div></div>'+
-        '<div class="a"><div class="num">'+money(x.total)+'</div><div class="s">الإجمالي</div>'+
-        '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">'+btns+'</div></div></div>';
-    }).join(""):'<div class="empty">'+(kind==="t"?"مفيش فلوس ليك عند حد.":"مفيش فلوس عليك لحد.")+'</div>';
-    return '<div class="card"><h2>'+title+' <span class="sub">'+money(total)+'</span></h2>'+
-      '<div class="hint" style="margin-top:0">'+(late>0.004?("متأخر منه: "+money(late)):"مفيش حاجة متأخرة — كله في الاستحقاق أو لسه ما استحقش.")+' — دوس على أي خانة تحت تشوف فواتيرها.</div>'+
-      (buckets.length?bucketLines(buckets,kind):"")+
-      body+'</div>';
-  }
-  var extra="";
-  if(t.overpaidTraders>0.004)extra+='<div class="hint">عملاء دفعوا زيادة: '+money(t.overpaidTraders)+' ج.م — مش محسوبين في «ليك»، وشايفهم في كشف كل عميل.</div>';
-  if(t.supCredit>0.004)extra+='<div class="hint">دفعت زيادة لموردين: '+money(t.supCredit)+' ج.م — مش محسوبة في «عليك».</div>';
   return chipsHtml+
-    card("عليك للموردين",totS,lateS,sups,bucketList(bs),"s")+
-    card("ليك عند العملاء",totT,lateT,trs,bucketList(bt),"t")+extra+
-    '<div class="hint">الأرقام دي هي نفسها اللي على الرئيسية: «عليك للموردين» و«ليك عند العملاء». اللي عليه تاريخ استحقاق بيتقسم ١–٣٠ / ٣١–٦٠ / أكتر من ٦٠ متأخر، واللي لسه ما استحقش بيتكتب لوحده، واللي من غير تاريخ استحقاق ليه خانة لوحده.</div>';
-}
-function viewDebtBucket(){
-  var f=debtFilter||{k:"s",b:"b1"};
-  var rows=[];
-  function bucketOf(r){
-    if(!r.due)return "nodue";
-    var late=daysSince(r.due);
-    return late<=0?"future":(late<=30?"b1":(late<=60?"b2":"b3"));
-  }
-  function add(kind,who,id,ref,r){
-    if(kind!==f.k)return;
-    if(r.left<=0.004)return;
-    if(bucketOf(r)!==f.b)return;
-    rows.push({kind:kind,who:who,id:id,ref:ref,r:r,late:r.due?daysSince(r.due):null});
-  }
-  S.traders.forEach(function(tr){traderLedger(tr.id).rows.forEach(function(r){add("t",tr.name,tr.id,"#"+r.o.no,r);});});
-  S.suppliers.forEach(function(sp){supplierLedger(sp.id).rows.forEach(function(r){add("s",sp.name,sp.id,dmy(r.p.date),r);});});
-  orphanLedger().rows.forEach(function(r){add("s","بدون مورد","",dmy(r.p.date),r);});
-  rows.sort(function(a,b){return ((a.r.due||"9999-99-99").localeCompare(b.r.due||"9999-99-99"))||(b.r.left-a.r.left);});
-  var tot=0;rows.forEach(function(x){tot+=x.r.left;});
-  var nm=BUCKET_NAMES[f.b]||"";
-  var body=rows.length?rows.map(function(x){
-    var lateTxt=x.late===null?'<span style="color:var(--muted)">من غير ميعاد استحقاق</span>'
-      :(x.late>0?('<span style="color:var(--red);font-weight:800">متأخر '+x.late+' يوم · ميعاد الاستحقاق '+dmy(x.r.due)+'</span>')
-      :("ميعاد الاستحقاق "+dmy(x.r.due)));
-    var sub=(x.kind==="t"?("فاتورة "+x.ref+" · "+dmy(x.r.o.date)):("مشتريات "+x.ref+" · "+qn(x.r.p.qty)+" علبة × "+money(x.r.p.unitCost)));
-    return '<div class="row"><div style="min-width:0"><div class="t">'+esc(x.who)+'</div>'+
-      '<div class="s">'+esc(sub)+' · '+lateTxt+'</div></div>'+
-      '<div class="a"><div class="num">'+money(x.r.left)+'</div><div class="s">الباقي</div>'+
-      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">'+
-      (x.kind==="t"?'<button class="iconbtn" data-act="invoice" data-id="'+x.r.o.id+'">الفاتورة</button><button class="iconbtn" data-act="traderStatement" data-id="'+x.id+'">كشف</button>'
-                   :(x.id?'<button class="iconbtn" data-act="supStatement" data-id="'+x.id+'">كشف المورد</button>':''))+
-      '</div></div></div>';
-  }).join(""):'<div class="empty">مفيش حاجة في الخانة دي.</div>';
-  return strip([{k:"الإجمالي",v:money(tot)},{k:"عدد",v:qn(rows.length)}])+
-    '<div class="card"><h2>'+(f.k==="t"?"عند العملاء":"على الموردين")+' — '+nm+' <span class="sub">'+money(tot)+'</span></h2>'+body+'</div>'+
-    '<div class="actions"><button class="btn ghost" data-goto="debts">‹ كل أعمار الديون</button></div>';
+    card("s","عليك للموردين",totS,lateS,sups)+
+    card("t","ليك عند العملاء",totT,lateT,trs);
 }
 function viewSales(){
   var t=totals();
@@ -1777,7 +1705,7 @@ function render(){
   else if(VIEW==="suppay")v.innerHTML=viewSuppay();
   else if(VIEW==="sales")v.innerHTML=viewSales();
   else if(VIEW==="debts")v.innerHTML=viewDebts();
-  else if(VIEW==="debtBucket")v.innerHTML=viewDebtBucket();
+
   else if(VIEW==="alerts")v.innerHTML=viewAlerts();
   else if(VIEW==="money")v.innerHTML=viewMoney();
   else if(VIEW==="reports")v.innerHTML=viewReports();
@@ -1792,7 +1720,7 @@ function render(){
   else if(VIEW==="owner")v.innerHTML=viewOwner();
   else v.innerHTML=viewBackup();
   var t=TITLES[VIEW]||TITLES.home;
-  if(VIEW==="debtBucket"&&debtFilter)t=[(debtFilter.k==="t"?"أعمار العملاء":"أعمار الموردين"),(BUCKET_NAMES[debtFilter.b]||"")];
+
   setHead(t[0],t[1]);
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"),function(b){
     b.classList.toggle("on",b.getAttribute("data-view")===VIEW);
@@ -3543,7 +3471,7 @@ document.addEventListener("click",function(e){
   else if(act==="traderStatement"){traderViewId=a.getAttribute("data-id");VIEW="traderstate";closeSheet();render();}
   else if(act==="productView"){productViewId=a.getAttribute("data-id");VIEW="productstate";closeSheet();render();}
   else if(act==="txFilter"){txFilter=a.getAttribute("data-f")||"all";txApply();}
-  else if(act==="debtBucket"){debtFilter={k:a.getAttribute("data-k")||"s",b:a.getAttribute("data-b")||"b1"};VIEW="debtBucket";render();}
+  else if(act==="debtFilter"){var dk=a.getAttribute("data-k"),db=a.getAttribute("data-b")||"all";if(dk==="t")debtFT=db;else debtFS=db;render();}
   else if(act==="txOpen"){
     var tt=a.getAttribute("data-t"), tid=a.getAttribute("data-id");
     if(tt==="sale")txOrderSheet(tid);
