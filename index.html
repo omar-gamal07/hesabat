@@ -764,6 +764,9 @@ function viewHome(){
   }
   var lateN=t.lateTraders.length, supLateN=t.supList.filter(function(x){return x.overdue>0.004;}).length;
   var rg=sumRange(), rt=rangeTotals(rg.from,rg.to);
+  var acc=accountLedger().filter(function(x){return x.m!==PERSONAL_SRC;});
+  var moneyTotal=acc.reduce(function(s2,x){return s2+x.net;},0);
+  var personalNet=accountBalance(PERSONAL_SRC);
   var rkeys=[["all","الكل"],["month","الشهر ده"],["d30","آخر ٣٠ يوم"],["d90","آخر ٩٠ يوم"],["year","السنة دي"],["custom","مدى…"]];
   var rangeBar='<div class="txchips" style="margin:0 0 10px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px">'+rkeys.map(function(r){
     return '<button class="btn small txc '+(sumKey===r[0]?"gold":"ghost")+'" style="white-space:nowrap;flex:0 0 auto" data-act="sumRange" data-k="'+r[0]+'">'+r[1]+'</button>';}).join("")+'</div>';
@@ -779,10 +782,18 @@ function viewHome(){
     '<div class="stat lk tap" data-goto="debts"><div class="k">الآجل — ليك عند العملاء</div><div class="v">'+money(rt.receivable)+'</div></div>'+
     '<div class="stat al tap" data-goto="debts"><div class="k">الآجل — عليك للموردين</div><div class="v">'+money(rt.owed)+'</div></div>'+
     '<div class="stat"><div class="k">سحبت من الربح</div><div class="v">'+money(rt.ownerOut)+'</div><div class="s">«فلوسي ← سحبت»</div></div>'+
-    '<div class="stat"><div class="k">كاش في إيدك</div><div class="v">'+money(rt.cash)+'</div><div class="s">دلوقتي</div></div>'+
+    '<div class="stat"><div class="k">الخزينة — كل فلوسك</div><div class="v '+(moneyTotal<-0.004?"neg":"")+'">'+money(moneyTotal)+'</div><div class="s">كاش + محفظة + انستاباي</div></div>'+
   '</div>';
-  var sumNotes='';
-  if(rg.from||rg.to)sumNotes+='<div class="hint">الأرقام دي عن «'+esc(rg.lbl)+'» — الآجل وكاش في إيدك دلوقتي، مش عن الفترة.</div>';
+  var treasury='<div class="txh" style="margin-top:14px">الخزينة — فلوسك على كل وسيلة</div>'+
+    '<div class="line" style="border:0;padding:6px 0 4px"><span class="lbl" style="font-weight:800">الإجمالي</span><span class="val">'+money(moneyTotal)+'</span></div>'+
+    acc.map(function(x){
+      var neg=x.net<-0.004;
+      return '<div class="line"><span class="lbl">'+esc(x.m)+'</span><span class="val sm"'+(neg?' style="color:var(--red)"':'')+'>'+money(x.net)+'</span></div>';
+    }).join("")+
+    (Math.abs(personalNet)>0.004?'<div class="hint">حسابك الشخصي (مش من الخزينة): '+money(personalNet)+' ج.م — '+(personalNet<-0.004?'دفعت من جيبك':'رصيد ليك')+'.</div>':'')+
+    '<div class="actions"><button class="btn ghost small" data-goto="money">الفلوس فين — كل حركة ›</button></div>';
+  var sumNotes=treasury;
+  if(rg.from||rg.to)sumNotes+='<div class="hint">أرقام المبيعات والتكلفة والربح والمسحوب عن «'+esc(rg.lbl)+'» — الآجل والخزينة دلوقتي، مش عن الفترة.</div>';
   if(rt.left<-0.004)sumNotes+='<div class="hint" style="color:var(--red);font-weight:700">سحبت أكتر من الربح بـ '+money(-rt.left)+' ج.م — يعني اللي سحبته أكبر من أرباح الفترة دي.</div>';
   if(rt.ownerIn>0.004)sumNotes+='<div class="hint">حطيت من جيبك: '+money(rt.ownerIn)+' ج.م — دي مش ربح ومش بتزوّد الرقم اللي فوق.</div>';
   if(rt.prodNoCost)sumNotes+='<div class="hint" style="color:var(--red);font-weight:700">'+rt.prodNoCost+' صنف من غير تكلفة — الربح فوق مش محسوب عليهم. شوف «تقرير الأصناف».</div>';
