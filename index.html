@@ -459,7 +459,7 @@ function productStats(pid){
   /* اللي في المخزن بس اللي ليه قيمة. أي عجز (اتباع أكتر ما اتجاب) بيتعرض كعجز مش كفلوس بالسالب */
   st.keepP=Math.max(st.remP,0); st.keepW=Math.max(st.remW,0);
   st.shortP=Math.max(-st.remP,0); st.shortW=Math.max(-st.remW,0);
-  st.value=st.keepP*st.costP+st.keepW*st.costW;
+  st.value=(lp.qty>0?lp.value:0)+(lw.qty>0?lw.value:0);
   /* تكلفة البضاعة المبيعة = تكلفة وقت البيع المخزنة على كل سطر */
   st.cogs=0;
   S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){
@@ -3498,6 +3498,7 @@ function oldPlain(){
 }
 
 async function persist(){
+  costCache=null;
   ENC.data=await encStr(DATAKEY,JSON.stringify(S));
   localStorage.setItem(STORE_KEY,JSON.stringify(ENC));
 }
