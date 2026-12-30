@@ -372,6 +372,56 @@ function isCash(x){return !!(x&&x.pay==="كاش");}
 function addDays(iso,n){if(!iso)return "";var d=new Date(iso+"T00:00:00");d.setDate(d.getDate()+Number(n||0));var l=new Date(d.getTime()-d.getTimezoneOffset()*60000);return l.toISOString().slice(0,10);}
 function dueTxt(iso){if(!iso)return "";var n=daysSince(iso);if(n===null)return "";if(n>0)return "متأخر "+n+" يوم";if(n===0)return "مستحق النهاردة";return "مستحق "+dmy(iso);}
 
+/* ---------- محرك التكلفة: متوسط متحرك وقت البيع، والتكلفة بتتخزن على سطر الفاتورة ---------- */
+function costMoves(){
+  var mv=[];
+  S.purchases.forEach(function(p){mv.push({d:p.date||"",t:0,p:p});});
+  (S.purchaseReturns||[]).forEach(function(r){mv.push({d:r.date||"",t:2,r:r});});
+  S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l,i){mv.push({d:o.date||"",t:1,o:o,l:l,i:i});});});
+  (S.adjustments||[]).forEach(function(a){mv.push({d:a.date||"",t:3,a:a});});
+  mv.sort(function(x,y){return (x.d||"").localeCompare(y.d||"")||(x.t-y.t);});
+  return mv;
+}
+/* بيرجع متوسط التكلفة الحالي لكل منتج/نوع، ويكتب تكلفة كل سطر بيع على السطر نفسه */
+var costCache=null;
+function replayCosts(stamp){
+  if(!stamp&&costCache)return costCache;
+  var cur={};
+  function key(pid,kind){return pid+"|"+(kind==="power"?"w":"p");}
+  function slot(pid,kind){var k=key(pid,kind);if(!cur[k])cur[k]={qty:0,value:0,last:0};return cur[k];}
+  costMoves().forEach(function(m){
+    if(m.t===0){var p=m.p,q=num(p.qty),c=num(p.unitCost),s=slot(p.productId,p.kind);
+      s.qty+=q;s.value+=q*c;if(q>0)s.last=c;return;}
+    if(m.t===2){var r=m.r,q2=num(r.qty),c2=num(r.unitCost),s2=slot(r.productId,r.kind);
+      s2.qty-=q2;s2.value-=q2*c2;if(s2.value<0)s2.value=0;return;}
+    if(m.t===1){var o=m.o,l=m.l,s3=slot(l.productId,l.kind);
+      var q3=lineQty(l);
+      var avg=s3.qty>0.0001?(s3.value/s3.qty):(s3.last||0);
+      var manual=num((byId(S.products,l.productId)||{}).costP)||0;
+      if(!(avg>0)&&!(s3.qty>0))avg=s3.last||manual||0;
+      if(stamp)l.cost=Math.round(avg*10000)/10000;
+      s3.value-=q3*avg;s3.qty-=q3;
+      if(s3.qty<0){s3.qty=0;s3.value=0;}
+      if(s3.value<0)s3.value=0;
+      if(avg>0)s3.last=avg;
+      return;}
+    if(m.t===3){var a=m.a,s4=slot(a.productId,a.kind),q4=num(a.qty);
+      var avg4=s4.qty>0.0001?(s4.value/s4.qty):(s4.last||0);
+      s4.qty+=q4;s4.value+=q4*avg4;
+      if(s4.qty<0){s4.qty=0;s4.value=0;}
+      if(s4.value<0)s4.value=0;
+      return;}
+  });
+  costCache=cur;
+  return cur;
+}
+function stampCosts(){costCache=null;replayCosts(true);}
+function lineCost(l,pid,kind){
+  if(l&&num(l.cost)>0)return num(l.cost);
+  var c=replayCosts(false),s=c[pid+"|"+(kind==="power"?"w":"p")];
+  if(s&&s.qty>0.0001)return s.value/s.qty;
+  return num((byId(S.products,pid)||{}).costP)||0;
+}
 function productStats(pid){
   var p=byId(S.products,pid)||{};
   var st={pQty:0,pSpent:0,wQty:0,wSpent:0,soldP:0,soldW:0,revenue:0};
@@ -383,7 +433,10 @@ function productStats(pid){
   S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){
     if(l.productId!==pid)return;st.revenue+=lineNet(o,l);
     if(l.kind==="power")st.soldW+=lineQty(l);else st.soldP+=lineQty(l);});});
-  st.avgP=st.pQty?st.pSpent/st.pQty:0; st.avgW=st.wQty?st.wSpent/st.wQty:0;
+  var led=replayCosts(false);
+  var lp=led[pid+"|p"]||{qty:0,value:0,last:0}, lw=led[pid+"|w"]||{qty:0,value:0,last:0};
+  st.ledgerP=lp; st.ledgerW=lw;
+  st.avgP=lp.qty>0.0001?lp.value/lp.qty:(lp.last||0); st.avgW=lw.qty>0.0001?lw.value/lw.qty:(lw.last||0);
   /* التكلفة = متوسط أسعار مشترياته — وزني: مجموع اللي دفعته ÷ عدد العلب اللي جبتها.
      مفيش حقل تكلفة مكتوبة في المنتج، فالتكلفة بتتحدّث لوحدها مع كل مشترى. */
   st.avgAll=(st.pQty+st.wQty)?(st.pSpent+st.wSpent)/(st.pQty+st.wQty):0;
@@ -392,6 +445,9 @@ function productStats(pid){
   st.manual=man;
   st.costP=st.avgP>0?st.avgP:(man>0?man:st.avgAll);
   st.costW=st.avgW>0?st.avgW:(man>0?man:st.avgAll);
+  /* متوسط التكلفة المعروض = اللي في الرف دلوقتي */
+  if(lp.qty>0.0001)st.costP=lp.value/lp.qty; else if(lp.last>0)st.costP=lp.last;
+  if(lw.qty>0.0001)st.costW=lw.value/lw.qty; else if(lw.last>0)st.costW=lw.last;
   st.basisP=st.avgP>0?"purchases":(man>0?"manual":(st.avgAll>0?"blend":"none"));
   st.basisW=st.avgW>0?"purchases":(man>0?"manual":(st.avgAll>0?"blend":"none"));
   st.basis=(st.basisP==="none"&&st.basisW==="none")?"none":"ok";
@@ -404,7 +460,12 @@ function productStats(pid){
   st.keepP=Math.max(st.remP,0); st.keepW=Math.max(st.remW,0);
   st.shortP=Math.max(-st.remP,0); st.shortW=Math.max(-st.remW,0);
   st.value=st.keepP*st.costP+st.keepW*st.costW;
-  st.cogs=st.soldP*st.costP+st.soldW*st.costW;
+  /* تكلفة البضاعة المبيعة = تكلفة وقت البيع المخزنة على كل سطر */
+  st.cogs=0;
+  S.orders.forEach(function(o){if(!isDone(o))return;(o.lines||[]).forEach(function(l){
+    if(l.productId!==pid)return;
+    var c=num(l.cost)>0?num(l.cost):lineCost(l,pid,l.kind);
+    st.cogs+=lineQty(l)*c;});});
   st.spent=st.pSpent+st.wSpent;
   return st;
 }
@@ -593,10 +654,13 @@ function rangeTotals(from,to){
     });
   });
   var cogs=0;
-  Object.keys(sold).forEach(function(pid){
-    var st=productStats(pid), s=sold[pid];
-    if(st.basis==="none")return;   /* صنف من غير تكلفة: مش بيدخل الربح، وبيتعرض كتنبيه */
-    cogs+=s.p*st.costP+s.w*st.costW;
+  S.orders.forEach(function(o){
+    if(!isDone(o)||!inR(o.date))return;
+    (o.lines||[]).forEach(function(l){
+      var c=num(l.cost)>0?num(l.cost):lineCost(l,l.productId,l.kind);
+      if(!(c>0))return;            /* صنف من غير تكلفة: مش بيدخل الربح، وبيتعرض كتنبيه */
+      cogs+=lineQty(l)*c;
+    });
   });
   var ads=0,ship=0,other=0;
   S.ads.forEach(function(a){if(inR(a.date))ads+=num(a.amount);});
@@ -684,8 +748,8 @@ function monthStats(ym){
   S.orders.forEach(function(o){ if(!isDone(o)||!inM(o.date))return;
     var tot=orderTotal(o); r.sales+=tot; r.orders++;
     (o.lines||[]).forEach(function(l){
-      var st=productStats(l.productId);
-      r.cogs+=(l.kind==="power"?st.costW:st.costP)*lineQty(l);
+      var lc=num(l.cost)>0?num(l.cost):lineCost(l,l.productId,l.kind);
+      r.cogs+=lc*lineQty(l);
       var pn=prodName(l.productId); r.topP[pn]=(r.topP[pn]||0)+lineNet(o,l);
       r.topQ[pn]=(r.topQ[pn]||0)+num(l.qty);});
     var tn=traderName(o.traderId); r.topT[tn]=(r.topT[tn]||0)+tot;
@@ -1211,7 +1275,7 @@ function prodReport(){
   S.products.forEach(function(p){
     var r={id:p.id,name:p.name,brand:p.brand||"",archived:!!p.archived,
       purQty:0,purSpent:0,allQty:0,allSpent:0,soldQty:0,soldAll:0,revenue:0,
-      purP:0,purPSpent:0,purW:0,purWSpent:0,soldP:0,soldW:0};
+      purP:0,purPSpent:0,purW:0,purWSpent:0,soldP:0,soldW:0,cogs:0};
     S.purchases.forEach(function(x){
       if(x.productId!==p.id)return;
       var q=num(x.qty),c=q*num(x.unitCost);
@@ -1226,6 +1290,7 @@ function prodReport(){
         var q=lineQty(l);
         r.soldAll+=q;
         if(prInRange(o.date)){r.soldQty+=q; r.revenue+=lineNet(o,l);
+          r.cogs+=q*(num(l.cost)>0?num(l.cost):lineCost(l,l.productId,l.kind));
           if(l.kind==="power")r.soldW+=q; else r.soldP+=q;}
       });
     });
@@ -1243,11 +1308,11 @@ function prodReport(){
     r.avgAll=r.allQty>0?r.allSpent/r.allQty:0;
     var man=num(p.costP)||num(p.costW)||0;
     var avgP=r.purP>0?r.purPSpent/r.purP:0, avgW=r.purW>0?r.purWSpent/r.purW:0;
-    r.costP=avgP>0?avgP:(man>0?man:r.avgAll);
-    r.costW=avgW>0?avgW:(man>0?man:r.avgAll);
-    r.noCost=(r.costP<=0&&r.costW<=0);
+    var ps=productStats(p.id);
+    r.costP=ps.costP; r.costW=ps.costW;
+    r.noCost=(ps.basis==="none");
     r.manual=man>0&&(avgP<=0||avgW<=0);
-    r.profit=r.noCost?null:(r.revenue-(r.soldP*r.costP+r.soldW*r.costW));
+    r.profit=r.noCost?null:(r.revenue-r.cogs);
     rows.push(r);
   });
   var brands={};
@@ -3439,6 +3504,7 @@ async function persist(){
 var saveChain=Promise.resolve();
 function save(){
   if(!DATAKEY)return saveChain;
+  stampCosts();
   logCapture();
   var snap=JSON.stringify(S);
   saveChain=saveChain.then(async function(){
@@ -3616,7 +3682,7 @@ async function openWith(kind,secret){
   var raw=await unwrapRaw(kek,w);
   var dk=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
   var pt=await decStr(dk,ENC.data);
-  DATAKEY=dk; S=normState(JSON.parse(pt));
+  DATAKEY=dk; S=normState(JSON.parse(pt)); stampCosts();
   if(S.traders)S.traders.forEach(function(t){if(t.phone)t.phone=normPhone(t.phone);});
   logSnap();
   return true;
@@ -4284,7 +4350,7 @@ async function faceUnlock(silent){
     var raw=await unwrapRaw(kek,{iv:ENC.face.iv,ct:ENC.face.ct});
     var dk=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
     var pt=await decStr(dk,ENC.data);
-    DATAKEY=dk; S=normState(JSON.parse(pt));
+    DATAKEY=dk; S=normState(JSON.parse(pt)); stampCosts();
     enterApp();
     return true;
   }catch(e){
