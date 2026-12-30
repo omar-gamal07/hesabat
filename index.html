@@ -585,7 +585,7 @@ function rangeTotals(from,to){
     revenue+=orderTotal(o); orders++;
     (o.lines||[]).forEach(function(l){
       var k=l.productId; if(!sold[k])sold[k]={p:0,w:0};
-      if(l.kind==="power")sold[k].w+=num(l.qty); else sold[k].p+=num(l.qty);
+      if(l.kind==="power")sold[k].w+=lineQty(l); else sold[k].p+=lineQty(l);
     });
   });
   var cogs=0;
@@ -1223,6 +1223,14 @@ function prodReport(){
         if(prInRange(o.date)){r.soldQty+=q; r.revenue+=lineNet(o,l);
           if(l.kind==="power")r.soldW+=q; else r.soldP+=q;}
       });
+    });
+    /* بضاعة رجعت للمورد بتخرج من «اشتريت» ومن التكلفة، عشان الباقي يطابق شاشة المخزون */
+    (S.purchaseReturns||[]).forEach(function(x){
+      if(x.productId!==p.id)return;
+      var rq=num(x.qty), rc=rq*num(x.unitCost);
+      r.allQty-=rq; r.allSpent-=rc;
+      if(x.kind==="power"){r.purW-=rq;r.purWSpent-=rc;} else {r.purP-=rq;r.purPSpent-=rc;}
+      if(prInRange(x.date)){r.purQty-=rq; r.purSpent-=rc;}
     });
     var adj=0;
     (S.adjustments||[]).forEach(function(a){if(a.productId===p.id)adj+=num(a.qty);});
@@ -2958,6 +2966,8 @@ function newOrderForm(){
     collect();
     var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
     if(!lines.length){alert("ضيف صنف واحد على الأقل");return;}
+    var zeroP=lines.filter(function(l){return !(num(l.price)>0);});
+    if(zeroP.length&&!confirm("في "+zeroP.length+" سطر من غير سعر — الفاتورة هتتسجل ببلاش وتكلفتها هتقلل الربح. تحب تكمل؟"))return;
     var tid=$("#oTrader").value; if(!tid||tid==="__new"){alert("اختار العميل");return;}
     var costMissing=applyCostDraft(lines);
     if(costMissing.length){alert("اكتب تكلفة: "+costMissing.join(" · ")+" — مينفعش يتباع من غير تكلفة");return;}
