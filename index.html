@@ -360,9 +360,13 @@ function lineQty(l){return Math.max(num(l.qty)-num(l.ret||0),0);}
 function lineGross(l){return lineQty(l)*num(l.price);}
 function orderGross(o){var t=0;(o.lines||[]).forEach(function(l){t+=lineGross(l);});return t;}
 function lineShare(o,l){var g=orderGross(o);return g>0?num(o.disc||0)*(lineGross(l)/g):0;}
-function lineNet(o,l){return lineGross(l)-num(l.disc||0)-lineShare(o,l);}
+function lineNet(o,l){
+  var g=lineGross(l);
+  var d=Math.min(num(l.disc||0),g);           /* الخصم مينفعش يبقى أكبر من قيمة السطر */
+  return Math.max(g-d-lineShare(o,l),0);      /* ولا السطر يبقى بالسالب لو رجع كله */
+}
 function orderDisc(o){var d=num(o.disc||0);(o.lines||[]).forEach(function(l){d+=num(l.disc||0);});return d;}
-function orderTotal(o){var t=0;(o.lines||[]).forEach(function(l){t+=lineNet(o,l);});return t;}
+function orderTotal(o){var t=0;(o.lines||[]).forEach(function(l){t+=lineNet(o,l);});return Math.max(t,0);}
 function isDone(o){return o.status==="تم";}
 function isCash(x){return !!(x&&x.pay==="كاش");}
 function addDays(iso,n){if(!iso)return "";var d=new Date(iso+"T00:00:00");d.setDate(d.getDate()+Number(n||0));var l=new Date(d.getTime()-d.getTimezoneOffset()*60000);return l.toISOString().slice(0,10);}
@@ -2975,6 +2979,8 @@ function newOrderForm(){
     collect();
     var lines=draftLines.filter(function(l){return l.productId&&num(l.qty)>0;});
     if(!lines.length){alert("ضيف صنف واحد على الأقل");return;}
+    var negP=lines.filter(function(l){return num(l.price)<0;});
+    if(negP.length){alert("السعر مش ينفع يكون بالسالب — صحّح السطر الأول");return;}
     var zeroP=lines.filter(function(l){return !(num(l.price)>0);});
     if(zeroP.length&&!confirm("في "+zeroP.length+" سطر من غير سعر — الفاتورة هتتسجل ببلاش وتكلفتها هتقلل الربح. تحب تكمل؟"))return;
     var tid=$("#oTrader").value; if(!tid||tid==="__new"){alert("اختار العميل");return;}
@@ -3306,6 +3312,8 @@ function orderEditForm(id){
     if(!lines.length){alert("لازم صنف واحد على الأقل بعدد أكبر من صفر");return;}
     var costMissing=applyCostDraft(lines);
     if(costMissing.length){alert("اكتب تكلفة: "+costMissing.join(" · ")+" — مينفعش يتباع من غير تكلفة");return;}
+    var negPe=lines.filter(function(l){return num(l.price)<0;});
+    if(negPe.length){alert("السعر مش ينفع يكون بالسالب — صحّح السطر الأول");return;}
     if(!eoWarned){
       var ws=lineWarnings(lines,{mode:"sale",excludeOrder:o.id});
       if(ws.length){eoWarned=true;showLineWarnings(ws,"eoSave");return;}
