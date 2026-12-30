@@ -480,7 +480,7 @@ function supplierLedger(sid){
   S.supplierPayments.forEach(function(p){if(p.supplierId===sid)pool+=num(p.amount);});
   (S.purchaseReturns||[]).forEach(function(r){if(r.supplierId!==sid)return;var v=num(r.qty)*num(r.unitCost);ret+=v;pool+=v;});
   var L=ledgerCore(ps,pool);
-  L.returns=ret; L.bought-=ret;
+  L.returns=ret;
   return L;
 }
 /* فواتير ودفعات من غير مورد (أو مورد اتمسح) — لسه بتتحسب في اللي عليك */
@@ -490,7 +490,7 @@ function orphanLedger(){
   S.supplierPayments.forEach(function(p){if(!byId(S.suppliers,p.supplierId))pool+=num(p.amount);});
   (S.purchaseReturns||[]).forEach(function(r){if(byId(S.suppliers,r.supplierId))return;var v=num(r.qty)*num(r.unitCost);ret+=v;pool+=v;});
   var L=ledgerCore(ps,pool);
-  L.returns=ret; L.bought-=ret;
+  L.returns=ret;
   return L;
 }
 function supplierStats(sid){return supplierLedger(sid);}
