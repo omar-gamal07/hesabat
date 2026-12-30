@@ -1097,7 +1097,7 @@ function txItems(){
 }
 function txApply(){
   var list=document.getElementById("txList"); if(!list)return;
-  var groups={all:null,sale:["sale"],buy:["buy"],pay:["pay","sup"],stock:["stock"],exp:["ad","exp"]};
+  var groups={all:null,sale:["sale"],buy:["buy"],pay:["pay"],sup:["sup"],stock:["stock"],exp:["exp"],ad:["ad"]};
   var f=txFilter, g=groups[f], q=(txQ||"").trim().toLowerCase(), n=0, i;
   var rows=list.querySelectorAll(".row");
   for(i=0;i<rows.length;i++){
@@ -1128,7 +1128,7 @@ function viewTx(){
     if(m!==lastM){html+='<div class="txh">'+m+'</div>';lastM=m;}
     html+=txRow(it);
   });
-  var chips=[["all","الكل"],["sale","مبيعات"],["buy","مشتريات"],["pay","دفعات"],["stock","مخزون"],["exp","مصاريف"]].map(function(c){
+  var chips=[["all","الكل"],["sale","مبيعات"],["buy","مشتريات"],["pay","دفعات عملاء"],["sup","دفعات موردين"],["exp","مصاريف"],["ad","إعلانات"],["stock","مخزون"]].map(function(c){
     return '<button class="btn small txc '+(txFilter===c[0]?"gold":"ghost")+'" data-act="txFilter" data-f="'+c[0]+'">'+c[1]+'</button>';
   }).join("");
   return strip([{k:"مبيعات",v:money(t.revenue),cls:"g"},{k:"مشتريات",v:money(t.purchases),cls:"r"},{k:"كاش دخل",v:money(t.collected),cls:"g"},{k:"كاش خرج",v:money(t.purchasesCash+t.supPaid),cls:"r"}])+
@@ -1137,7 +1137,8 @@ function viewTx(){
     '<div class="txchips">'+chips+'</div>'+
     '<div id="txList" style="margin-top:4px">'+(html||'<div class="empty">مفيش حركات لسه.</div>')+'</div>'+
     '<div class="empty" id="txEmpty" style="display:none">مفيش حاجة بالبحث ده.</div>'+
-    '<div class="actions"><button class="btn small" data-act="newOrder">＋ أوردر</button><button class="btn small ghost" data-act="newPurchase">＋ مشتريات</button><button class="btn small ghost" data-act="newPayment">＋ دفعة</button><button class="btn small ghost" data-act="newSupPay">＋ دفعة مورد</button></div></div>';
+    '<div class="actions"><button class="btn small" data-act="newOrder">＋ أوردر</button><button class="btn small ghost" data-act="newPurchase">＋ مشتريات</button><button class="btn small ghost" data-act="newPayment">＋ دفعة</button><button class="btn small ghost" data-act="newSupPay">＋ دفعة مورد</button></div>'+
+    '<div class="actions"><button class="btn ghost small" data-goto="orders">قايمة الأوردرات</button><button class="btn ghost small" data-goto="purchases">قايمة المشتريات</button><button class="btn ghost small" data-goto="payments">قايمة الدفعات</button><button class="btn ghost small" data-goto="suppay">دفعات الموردين</button></div></div>';
 }
 function viewPayments(){
   var list=S.payments.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"");});
@@ -1347,6 +1348,7 @@ function viewStock(){
       arch.map(function(p){return row(p,true);}).join('')
       :'')+
     '<div class="actions"><button class="btn" data-act="newProduct">＋ ضيف منتج</button><button class="btn ghost" data-act="newPurchase">＋ مشترى (بيزيد المخزون)</button></div>'+
+    '<div class="actions"><button class="btn ghost small" data-goto="alerts">تنبيهات المخزون</button><button class="btn ghost small" data-goto="adjustments">تعديلات المخزون (جرد/تالف)</button></div>'+
     '<div class="hint">دوس على أي منتج تشوف جبته من مين واتباع لمين وتكلفته وربحه. التكلفة = متوسط أسعار مشترياتك (وزني).</div>'+
     '<div class="hint">أرصدة الموردين ودفعاتهم في صفحة «الموردين» — هنا البضاعة بس.</div></div>';
 }
@@ -1390,6 +1392,9 @@ function accountBalances(){
 function accountBalance(m){var b=accountBalances();return b[normMethod(m)]||0;}
 function methodBooks(){return accountLedger();}
 function viewMoney(){
+  return moneyBody();
+}
+function moneyBody(){
   var list=accountLedger(), tin=0, tout=0, total=0;
   list.forEach(function(x){tin+=x.in;tout+=x.out;total+=x.net;});
   var chips=[{k:"إجمالي الفلوس",v:money(total)},{k:"داخل",v:money(tin),cls:"g"},{k:"خارج",v:money(tout),cls:"r"}];
@@ -1409,7 +1414,8 @@ function viewMoney(){
       '<button class="iconbtn" data-act="del" data-kind="transfer" data-id="'+t.id+'">حذف</button></div></div></div>';
   }).join(""):'<div class="empty">مفيش تحويلات لسه.</div>';
   return strip(chips)+
-    '<div class="card"><h2>الفلوس فين؟ <span class="sub">كل حساب لوحده</span></h2>'+
+    '<div class="card"><h2>الخزينة <span class="sub">كل حساب لوحده</span></h2>'+
+    '<div class="actions" style="margin-top:0;margin-bottom:8px"><button class="btn ghost small" data-goto="owner">فلوسي — حطيت وسحبت</button></div>'+
     '<div class="hint" style="margin-top:0">كل حركة بتتخصم أو تتضاف على الحساب اللي تختاره. الإجمالي فوق = مجموع الحسابات.</div>'+
     '<div class="line"><span class="lbl">الرصيد الافتتاحي للكاش<span class="sub">فلوس كانت معاك قبل البرنامج</span></span>'+
       '<span class="val">'+money(num(S.openingCash))+' <button class="iconbtn" data-act="editOpening">تعديل</button></span></div>'+
@@ -1809,7 +1815,9 @@ function viewExpenses(){
       '<div class="a"><div class="num">'+money(e.amount)+'</div>'+
       '<button class="iconbtn" data-act="editExpense" data-id="'+e.id+'">تعديل</button>'+
       '<button class="iconbtn" data-act="del" data-kind="expense" data-id="'+e.id+'">حذف</button></div></div>';
-  },"newExpense","مصروف");
+  },"newExpense","مصروف")+
+  '<div class="card"><h2>الإعلانات</h2><div class="hint" style="margin-top:0">مصاريف الإعلانات (فيسبوك/انستجرام/تيك توك) بتتسجل لوحدها وبتتخصم من الربح.</div>'+
+  '<div class="actions"><button class="btn ghost small" data-goto="ads">افتح الإعلانات</button><button class="btn ghost small" data-act="newAd">＋ إعلان</button></div></div>';
 }
 /* ---------- سجل التعديلات ---------- */
 var logFilter="all", logQ="", logShown=80;
@@ -1971,7 +1979,7 @@ function viewBackup(){
 var reportMonth=null;
 var TITLES={reports:["التقارير","الشهر بالتفصيل"],home:["حسابات Lens Aura","جملة بالعلبة — بضاعة، فلوس، وعملاء"],orders:["الأوردرات","كل أوردر بسطوره وفاتورته"],
   payments:["الدفعات","كل مبلغ دخل وطريقته"],traders:["العملاء","حساب كل عميل"],stock:["المخزون","البضاعة بس — علب وقيمة وتكلفة"],
-  sales:["المبيعات","كل أوردر اتباع"],prodreport:["تقرير الأصناف","اشتريت كام · بعت كام · ربحت كام"],debts:["أعمار الديون","كل اللي ليك وكل اللي عليك — مقسّم بالأعمار"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],money:["الفلوس فين","حساب كل وسيلة دفع + تصدير كامل"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],log:["سجل التعديلات","إيه اللي اتغيّر وامتى — بالقيمة قبل وبعد"],backup:["نسخة احتياطية","حفظ واسترجاع"],owner:["فلوسي","اللي حطيته من جيبك واللي سحبته — مش مبيعات ولا مصاريف"]};
+  sales:["المبيعات","كل أوردر اتباع"],prodreport:["تقرير الأصناف","اشتريت كام · بعت كام · ربحت كام"],debts:["أعمار الديون","كل اللي ليك وكل اللي عليك — مقسّم بالأعمار"],alerts:["تنبيهات المخزون","خلصان · قرب يخلص · من غير بيع من شهر"],money:["الفلوس فين","حساب كل وسيلة دفع + تصدير كامل"],suppliers:["الموردين","الحسابات بس — فواتير ومدفوعات وأرصدة"],adjustments:["تعديلات المخزون","جرد وتالف وهدايا"],purchases:["المشتريات","من المورد"],suppay:["دفعات الموردين","اللي دفعته للموردين"],supstate:["كشف حساب المورد","كل فواتيره ودفعاته من الأول للآخر"],traderstate:["كشف حساب العميل","كل أوردراته ودفعاته من الأول للآخر"],productstate:["المنتج","جيبته من مين واتباع لمين"],transactions:["المعاملات","كل حركة في البرنامج — فواتير ودفعات ومخزون ومصاريف"],ads:["الإعلانات","الميديا يوم بيوم"],expenses:["المصاريف","شحن وتغليف وغيرها"],log:["سجل التعديلات","إيه اللي اتغيّر وامتى — بالقيمة قبل وبعد"],backup:["نسخة احتياطية","حفظ واسترجاع"],owner:["فلوسي","اللي حطيته من جيبك واللي سحبته — مش مبيعات ولا مصاريف"],settings:["الإعدادات","Face ID · مزامنة · نسخة احتياطية · استيراد وتصدير · سجل التعديلات"]};
 /* ---------- motion ---------- */
 var MOTION_REDUCED=false;
 try{MOTION_REDUCED=!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){}
@@ -2035,6 +2043,7 @@ function render(){
 
   else if(VIEW==="alerts")v.innerHTML=viewAlerts();
   else if(VIEW==="money")v.innerHTML=viewMoney();
+  else if(VIEW==="settings")v.innerHTML=viewSettings();
   else if(VIEW==="reports")v.innerHTML=viewReports();
   else if(VIEW==="suppliers")v.innerHTML=viewSuppliers();
   else if(VIEW==="supstate")v.innerHTML=viewSupStatement();
@@ -3895,28 +3904,29 @@ function importPreview(text){
 function openMenu(){
   openSheet('<h3>القائمة<button data-close="1">×</button></h3>'+
     '<button class="menuItem" data-goto="transactions"><span>المعاملات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="orders"><span>الأوردرات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="payments"><span>الدفعات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="suppay"><span>دفعات الموردين</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="debts"><span>أعمار الديون (متأخرات)</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="prodreport"><span>تقرير الأصناف — اشتريت وبعت وربحت</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="alerts"><span>تنبيهات المخزون</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="money"><span>الفلوس فين (وسائل الدفع)</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="log"><span>سجل التعديلات (إيه اللي اتغيّر)</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="owner"><span>فلوسي (حطيت / سحبت)</span><span>›</span></button>'+
-    '<button class="menuItem" data-act="exportAll"><span>تصدير كل البيانات (Excel)</span><span>›</span></button>'+
+    '<button class="menuItem" data-goto="debts"><span>أعمار الديون</span><span>›</span></button>'+
+    '<button class="menuItem" data-goto="prodreport"><span>تقرير الأصناف</span><span>›</span></button>'+
     '<button class="menuItem" data-goto="reports"><span>التقارير</span><span>›</span></button>'+
-    '<button class="menuItem" data-act="importCsv"><span>استيراد من Excel/CSV</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="sales"><span>المبيعات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="suppliers"><span>الموردين</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="purchases"><span>المشتريات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="adjustments"><span>تعديلات المخزون</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="ads"><span>الإعلانات</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="expenses"><span>المصاريف (شحن وغيره)</span><span>›</span></button>'+
-    '<button class="menuItem" data-goto="backup"><span>نسخة احتياطية</span><span>›</span></button>'+
-    '<button class="menuItem" data-act="sync"><span>المزامنة بين الجهازين</span><span>'+syncStatusShort()+'</span></button>'+
-    '<button class="menuItem" data-act="faceSettings"><span>Face ID '+(ENC&&ENC.face?"(مفعّل)":"")+'</span><span>›</span></button>'+
-    '<div class="hint">'+(SYNC.on?('آخر تحديث: '+syncWhen(SYNC.lastSync)+' — البيانات مشفرة على الجهاز، ومترفوعة مشفرة على جيتهاب.'):'البيانات على الجهاز ده بس. فعّل المزامنة عشان تفتح نفس الحساب على اللابتوب.')+'</div>');
+    '<button class="menuItem" data-goto="settings"><span>الإعدادات</span><span>'+(SYNC.on?"المزامنة شغالة":"")+'</span></button>');
+}
+
+/* ---------- الإعدادات: Face ID، مزامنة، نسخة احتياطية، استيراد/تصدير، سجل التعديلات ---------- */
+function viewSettings(){
+  var lastTxt=S.lastBackup?("آخر نسخة: "+dmy(S.lastBackup)+" (من "+daysSince(S.lastBackup)+" يوم)"):"لسه معملتش نسخة احتياطية";
+  return '<div class="card"><h2>الإعدادات</h2>'+
+    '<div class="row"><div><div class="t">Face ID</div><div class="s">فتح التطبيق بالوش بدل الباسكود</div></div>'+
+      '<div class="a"><button class="iconbtn" data-act="faceSettings">'+(ENC&&ENC.face?"مفعّل · تعديل":"تفعيل")+'</button></div></div>'+
+    '<div class="row"><div><div class="t">المزامنة بين الجهازين</div><div class="s">'+(SYNC.on?("شغالة · آخر تحديث "+syncWhen(SYNC.lastSync)):"مش شغالة — البيانات على الجهاز ده بس")+'</div></div>'+
+      '<div class="a"><button class="iconbtn" data-act="sync">ظبّطها</button></div></div>'+
+    '<div class="row"><div><div class="t">نسخة احتياطية</div><div class="s">'+lastTxt+'</div></div>'+
+      '<div class="a"><button class="iconbtn" data-goto="backup">افتح</button></div></div>'+
+    '<div class="row"><div><div class="t">تصدير كل البيانات</div><div class="s">ملف Excel/CSV بكل حاجة</div></div>'+
+      '<div class="a"><button class="iconbtn" data-act="exportAll">نزّل</button></div></div>'+
+    '<div class="row"><div><div class="t">استيراد من Excel/CSV</div><div class="s">زود منتجات أو عملاء أو مشتريات من ملف</div></div>'+
+      '<div class="a"><button class="iconbtn" data-act="importCsv">استورد</button></div></div>'+
+    '<div class="row"><div><div class="t">سجل التعديلات</div><div class="s">إيه اللي اتغيّر وامتى</div></div>'+
+      '<div class="a"><button class="iconbtn" data-goto="log">افتح</button></div></div>'+
+    '<div class="hint">البيانات مشفرة على الجهاز. مفيش حد يشوفها غيرك.</div></div>';
 }
 
 /* ---------- search everywhere + quick add ---------- */
